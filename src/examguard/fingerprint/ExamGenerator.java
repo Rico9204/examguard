@@ -130,6 +130,21 @@ public class ExamGenerator {
                 warnings.add(q.getId() + ": 처리되지 않은 [[...]] 표시가 남아 있습니다");
             }
         }
+        // 영역별 균등 추출: 문항이 모자란 영역, 영역 안 배점이 달라 학생 간 총점이 흔들릴 수 있는 경우
+        if (perCategory > 0) {
+            Map<String, List<Question>> byCategory = new LinkedHashMap<>();
+            for (Question q : bank.getQuestions()) byCategory.computeIfAbsent(q.getCategory(), k -> new ArrayList<>()).add(q);
+            for (Map.Entry<String, List<Question>> e : byCategory.entrySet()) {
+                if (e.getValue().size() < perCategory) {
+                    warnings.add("영역 '" + e.getKey() + "': 문항이 " + e.getValue().size() + "개뿐이라 " + perCategory + "개를 다 낼 수 없습니다");
+                }
+                if (e.getValue().stream().mapToInt(Question::getPoints).distinct().count() > 1) {
+                    warnings.add("영역 '" + e.getKey() + "': 문항 배점이 서로 달라 어떤 문항이 뽑히느냐에 따라 총점이 달라집니다");
+                }
+            }
+        }
+        int total = selectedQuestions().stream().mapToInt(Question::getPoints).sum();
+        if (total != 100) warnings.add("출제 문항 배점 합계가 " + total + "점입니다 (100점이 아님)");
         return warnings;
     }
 

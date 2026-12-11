@@ -17,7 +17,9 @@ import examguard.display.ProtectionLayer;
 import examguard.display.SpotlightLayer;
 import examguard.fingerprint.ExamGenerator;
 import examguard.model.ExamPaper;
+import examguard.model.IntExpr;
 import examguard.model.QuestionBank;
+import examguard.model.QuestionFile;
 import examguard.model.QuestionVariant;
 import examguard.model.Student;
 
@@ -32,7 +34,9 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 화면 없이 핵심 기능을 점검하는 자체 테스트.
@@ -123,6 +127,9 @@ public class SelfTest {
 
         System.out.println("\n== 7. 감독 서버 연동 (bridge): 신호 형식과 전송 ==");
         bridgeCheck();
+
+        System.out.println("\n== 8. 문제 파일 (questions/*.txt) ==");
+        questionFileCheck(roster);
 
         if (args.length >= 2 && args[0].equals("--screens")) {
             File dir = new File(args[1]);
@@ -294,6 +301,51 @@ public class SelfTest {
         new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal").emit(ExamSignal.window(7, 4, enough, List.of()));
         System.out.printf("서버 꺼짐: emit 반환까지 %.1fms (시험 화면을 막지 않음)%n", (System.nanoTime() - t0) / 1e6);
         Thread.sleep(500); // 실패 로그 한 줄이 찍히는지 확인용
+    }
+
+    /** 파일에서 읽은 문제가 코드의 시연 문제와 똑같은 시험지를 만드는지, 틀린 파일을 줄 번호와 함께 잡는지 */
+    static void questionFileCheck(List<Student> roster) {
+        QuestionBank.Loaded loaded = QuestionBank.loadDefault();
+        System.out.println("읽은 곳: " + loaded.source + (loaded.errors.isEmpty() ? "" : "  오류 " + loaded.errors));
+        ExamGenerator fromFile = ExamGenerator.createDefault(loaded.bank, "class-2026-final-secret");
+        ExamGenerator fromCode = ExamGenerator.createDefault(QuestionBank.createSample(), "class-2026-final-secret");
+        int same = 0;
+        for (Student s : roster) {
+            List<QuestionVariant> a = fromFile.generate(s).getVariants(), b = fromCode.generate(s).getVariants();
+            boolean eq = a.size() == b.size();
+            for (int i = 0; eq && i < a.size(); i++) {
+                eq = a.get(i).getText().equals(b.get(i).getText()) && a.get(i).getChoices().equals(b.get(i).getChoices())
+                        && a.get(i).getCorrectAnswer().equals(b.get(i).getCorrectAnswer());
+            }
+            if (eq) same++;
+        }
+        System.out.printf("기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항·숫자·보기 순서·정답)%n", same, roster.size());
+
+        Map<String, Integer> v = new HashMap<>();
+        v.put("a", 23);
+        v.put("b", 5);
+        String[][] exprs = {{"2 + 3 * 4", "14"}, {"(2 + 3) * 4", "20"}, {"-a % b", "-3"}, {"10 / 3", "3"},
+                {"a % b != 0 && b > 4", "1"}, {"!(a < b) || 0", "1"}, {"a >= 23", "1"}};
+        int ok = 0;
+        for (String[] e : exprs) if (String.valueOf(IntExpr.parse(e[0]).eval(v)).equals(e[1])) ok++;
+        System.out.printf("계산식(우선순위·나머지·비교·논리): %d / %d 정답%n", ok, exprs.length);
+
+        String bad = "[X1]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}} 나누기 {{b:0-3}}\n정답식: a / b + c\n"
+                + "[X2]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}}\n정답식: a\n조건: a > 100\n"
+                + "[X3]\n영역: 자바\n유형: 객관식\n문제: 보기 없음\n정답: 하나\n"
+                + "[X4]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}} 나누기 {{b:0-3}}\n정답식: a / b\n";
+        try {
+            QuestionFile.parse("틀린예시.txt", bad);
+            System.out.println("틀린 문제 파일을 잡지 못함 (실패)");
+        } catch (QuestionFile.Errors e) {
+            String all = String.join("\n", e.getMessages());
+            boolean caught = all.contains("틀린예시.txt:6") && all.contains("변수 c") // 없는 변수 (줄 번호)
+                    && all.contains("[X2] 조건을 만족하는") && all.contains("[X3] '배점:'") && all.contains("[X3] 오답은")
+                    && all.contains("[X4] 정답식을 계산할 수 없는"); // 0으로 나누기
+            System.out.println("틀린 문제 파일 잡기 (없는 변수·불가능한 조건·빠진 배점·오답 없음·0으로 나누기): "
+                    + (caught ? "모두 잡음" : "일부 놓침") + ", 오류 " + e.getMessages().size() + "개");
+            if (!caught) e.getMessages().forEach(m -> System.out.println("  " + m));
+        }
     }
 
     private static ExamPanel panelFor(ProtectionLayer layer, QuestionVariant v) {

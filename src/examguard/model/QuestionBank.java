@@ -1,15 +1,90 @@
 package examguard.model;
 
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** 문제 은행. 실제 과제에서는 관리자 화면에서 등록·수정하고 파일로 저장하도록 확장한다. */
+/**
+ * 문제 은행. 문항은 questions/ 폴더의 문제 파일에서 읽는다({@link #loadDefault}, 형식은 {@link QuestionFile}).
+ * 폴더가 없거나 파일에 틀린 곳이 있으면 코드에 들어 있는 시연용 문제({@link #createSample})로 실행한다.
+ */
 public class QuestionBank {
+    /** 문제 파일 폴더 이름 (examguard 프로젝트 폴더 아래) */
+    public static final String FOLDER = "questions";
+
     private final List<Question> questions = new ArrayList<>();
+    private int questionsPerCategory;
 
     public void add(Question q) {
         questions.add(q);
+    }
+
+    /** 영역별 출제 문항 수 (0 = 전부). 문제 파일의 [설정]에서 정한다. */
+    public int getQuestionsPerCategory() {
+        return questionsPerCategory;
+    }
+
+    public QuestionBank withQuestionsPerCategory(int n) {
+        this.questionsPerCategory = Math.max(0, n);
+        return this;
+    }
+
+    /** 읽은 결과: 문제 은행 + 사람에게 보여 줄 안내(어디서 읽었는지, 오류) */
+    public static final class Loaded {
+        public final QuestionBank bank;
+        /** 문제 파일 오류 (비어 있으면 정상) */
+        public final List<String> errors;
+        public final String source;
+
+        Loaded(QuestionBank bank, List<String> errors, String source) {
+            this.bank = bank;
+            this.errors = errors;
+            this.source = source;
+        }
+    }
+
+    /**
+     * questions/ 폴더의 *.txt(이름이 _로 시작하는 파일 제외, 이름순)를 읽는다.
+     * 작업 폴더 → 그 아래 examguard 폴더 순으로 찾는다(VS Code에서 상위 폴더를 열고 실행해도 되도록).
+     * 폴더·문항이 없거나 오류가 있으면 시연용 문제로 대신하고, 오류는 errors로 돌려준다.
+     */
+    public static Loaded loadDefault() {
+        Path cwd = Paths.get("").toAbsolutePath();
+        for (Path dir : new Path[]{cwd.resolve(FOLDER), cwd.resolve("examguard").resolve(FOLDER)}) {
+            if (Files.isDirectory(dir)) return load(dir);
+        }
+        return new Loaded(createSample(), Collections.<String>emptyList(), "코드에 들어 있는 시연용 문제 (" + FOLDER + " 폴더 없음)");
+    }
+
+    public static Loaded load(Path dir) {
+        List<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "*.txt")) {
+            for (Path p : ds) if (!p.getFileName().toString().startsWith("_")) files.add(p);
+        } catch (IOException e) {
+            return new Loaded(createSample(), Collections.singletonList(dir + " 폴더를 읽지 못했습니다: " + e.getMessage()),
+                    "코드에 들어 있는 시연용 문제");
+        }
+        Collections.sort(files);
+        try {
+            QuestionFile.Result r = QuestionFile.read(files);
+            if (r.questions.isEmpty()) {
+                return new Loaded(createSample(), Collections.<String>emptyList(), "코드에 들어 있는 시연용 문제 (" + dir + "에 문항 없음)");
+            }
+            QuestionBank bank = new QuestionBank();
+            r.questions.forEach(bank::add);
+            bank.withQuestionsPerCategory(Math.max(0, r.questionsPerCategory));
+            return new Loaded(bank, Collections.<String>emptyList(), dir + " (" + files.size() + "개 파일, " + bank.size() + "문항)");
+        } catch (QuestionFile.Errors e) {
+            return new Loaded(createSample(), e.getMessages(), "코드에 들어 있는 시연용 문제 (문제 파일 오류)");
+        } catch (IOException e) {
+            return new Loaded(createSample(), Collections.singletonList("문제 파일을 읽지 못했습니다: " + e.getMessage()),
+                    "코드에 들어 있는 시연용 문제");
+        }
     }
 
     public List<Question> getQuestions() {
@@ -22,7 +97,8 @@ public class QuestionBank {
 
     /**
      * 시연용 문제 6개 (합계 100점). {{x:lo-hi}}는 학생마다 다른 숫자가 들어가는 자리다.
-     * 실제 과제에서는 과목/영역(category)별로 문제를 여러 개 넣고 영역별 균등 추출로 출제한다.
+     * questions/기본문제.txt와 같은 내용이다(SelfTest 8번이 학생 40명 시험지가 똑같은지 확인).
+     * 문제 파일을 못 읽을 때의 대체용이며, 문제 추가는 파일에서 한다.
      */
     public static QuestionBank createSample() {
         QuestionBank bank = new QuestionBank();
