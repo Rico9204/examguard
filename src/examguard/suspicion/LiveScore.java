@@ -133,6 +133,16 @@ public final class LiveScore {
 
     /** 감독관 화면용: 좌석 번호(0부터), 점수, 구성, 최근 근거 12건. */
     synchronized String liveJson(int seat) {
+        return liveJson(seat, null);
+    }
+
+    /** extraFields: 끝에 덧붙일 JSON 필드들(예: "\"age\":3"). 여러 좌석 목록에서 좌석 상태를 붙일 때 쓴다. */
+    synchronized String liveJson(int seat, String extraFields) {
+        String base = liveJsonBase(seat);
+        return extraFields == null ? base : base.substring(0, base.length() - 1) + "," + extraFields + "}";
+    }
+
+    private String liveJsonBase(int seat) {
         double[] p = parts();
         StringJoiner parts = new StringJoiner(",", "[", "]");
         for (Signal s : Signal.values()) parts.add(String.format(Locale.US, "[\"%s\",%.4f]", s.label, p[s.ordinal()]));

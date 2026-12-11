@@ -8,7 +8,8 @@
 >   참고 사항은 `LiveScore.note`(점수 0, 같은 문장 1회). SWEEP·COPY는 `external` 신호라 웹캠 빈 창에 깎이지 않는다.
 > - `ScoreEngine`/`SignalType`(합성 실험 E1~E5)은 바꾸지 않았다 — 실험 재현성 유지. 신호 추가는 실시간 경로(`LiveScore`)에만.
 > - Content-Type 검사를 `application/json; charset=utf-8`도 받도록 완화(preflight 보호는 같음).
-> - 실시간 좌석이 하나뿐이라 `/exam-signal`이 그 좌석을 정한다. 다좌석 실시간은 남은 과제.
+> - 실시간 좌석: 처음엔 하나(웹캠과 공유)였으나 `LiveSeats`로 좌석별 점수를 따로 둠(2026-12-11). `/live`는 `{"live":[좌석별 항목]}`(age·webcam·exam·submitted·minute 포함). 응시 클라이언트는 시험 시작 직후 1회, 이후 경과 분이 바뀔 때마다 보냄.
+> - 열린 항목: SWEEP 가정값(p1 0.30·p0 0.03)이면 손익분기 x≈0.11이라 정상 읽기(궤적 8~15점)도 매분 소폭(+0.06) 의심 쪽으로 쌓인다. 정상 범위 점수를 x=0으로 보내는 변환 또는 p0 재설정 필요.
 > - 점검: `examguard.suspicion.SelfTest` 21/21(연동 7개 추가), 서버를 띄워 실제 전송 → `/live` 반영 확인.
 >
 > **구현 현황 (2026-12-11)**: `examguard.bridge` = `SuspicionSink`(인터페이스·설정 읽기) · `NullSink`(기본값) ·

@@ -87,7 +87,7 @@ JDK 17 이상이 필요합니다.
 - 실제 BLE를 쓸 때만 다른 창에서 `python webcam-demo/ble_scan.py` (`pip install bleak` 필요).
 - **신호 흐름**: 응시 중 1분마다 `POST /exam-signal` `{"seat":7,"t":3,"signals":{"SWEEP":0.81},"flags":[...],"final":false}`, 제출 때 `COPY`와 감독 확인 권장 항목을 담아 `"final":true`로 한 번 더. 서버는 `LiveScore`의 SWEEP·COPY 신호(웹캠 신호와 같은 우도비 식)에 넣고, 참고 사항은 근거 목록에 점수 0으로 남깁니다.
 - 응시 클라이언트는 판정하지 않습니다. 서버가 꺼져 있어도 시험은 멈추지 않습니다(비동기, 실패 로그 1줄).
-- **현재 제한**: 감독관 화면의 실시간 좌석은 하나뿐입니다(웹캠 시연과 공유). 웹캠 시연 페이지의 좌석 번호를 응시자 번호와 같게 맞추세요. 나머지 좌석은 합성 데이터입니다.
+- **여러 좌석 실시간**: 응시자 PC마다 자기 좌석으로 표시됩니다(`LiveSeats`). 웹캠 시연은 페이지에서 고른 좌석으로 가며, 응시자 번호와 같은 번호를 고르면 한 좌석에 합쳐집니다. 90초 넘게 신호가 없으면 빠지고, 답안을 제출한 좌석은 남습니다. 실시간이 아닌 좌석은 합성 데이터입니다.
 - **가정값**: 신호 이름 SWEEP/COPY, 좌석 = 응시자 번호, SWEEP·COPY의 p1·p0·상한. 근거와 열린 항목은 `docs/integration-design.md`.
 - 감독 서버 쪽 설계·실험·작업 기록: `docs/suspicion-design.md`, `docs/suspicion-worklog.md`, 실험 결과 `results/`. 합성 실험 재현 `java -cp out examguard.suspicion.Experiments`, 감독관 화면 재생성 `java -cp out examguard.suspicion.Dashboard`.
 - 화면 워터마크가 두 가지입니다: `examguard.display.Watermark`(화면에 코드 텍스트, 캡처 귀속)와 `examguard.suspicion.LineShiftWatermark`(줄 간격 이동, 사진 포렌식). 서로 독립(A안)입니다.

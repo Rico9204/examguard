@@ -51,8 +51,11 @@ import java.util.List;
  */
 public class ExamTab extends JPanel {
     private static final int EXAM_SECONDS = 15 * 60;
-    /** 감독 서버로 응시 중 신호를 보내는 주기 (1분 창) */
-    private static final int SIGNAL_INTERVAL_MS = 60_000;
+    /**
+     * 신호를 보낼지 확인하는 간격. 보내는 것은 시험 시작 직후 1번, 그 뒤로 경과 분이 바뀔 때마다(1분 창).
+     * 60초 타이머로 하면 안내 화면에 머문 시간만큼 첫 신호가 늦어져 감독관 화면에 좌석이 1분 넘게 안 보였다.
+     */
+    private static final int SIGNAL_CHECK_MS = 5_000;
 
     private final ExamGenerator generator;
     /** 베끼기 탐지(AnswerCheck)용 명단 전체 시험지 — 같은 시드라 다시 만들어도 동일하다 */
@@ -63,8 +66,10 @@ public class ExamTab extends JPanel {
     private final DashboardTab dashboard;
     /** 감독 서버 연동 출구. 기본 NullSink = 단독 실행 */
     private final SuspicionSink sink;
-    private final Timer signalTimer = new Timer(SIGNAL_INTERVAL_MS, e -> emitWindow());
+    private final Timer signalTimer = new Timer(SIGNAL_CHECK_MS, e -> emitWindow());
     private ExamSession current;
+    /** 마지막으로 보낸 경과 분 (-1 = 아직 안 보냄) */
+    private int lastSignalMinute = -1;
 
     private final JComboBox<Student> studentBox;
     private final JComboBox<ProtectionLayer> layerBox;
@@ -198,7 +203,8 @@ public class ExamTab extends JPanel {
                 dashboard::setCurrentQuestion, this::finish, this::aborted, this::autosave);
         examFrame.setVisible(true);
         current = session;
-        signalTimer.restart();
+        lastSignalMinute = -1;
+        if (sink != NullSink.INSTANCE) signalTimer.restart(); // 단독 실행이면 타이머도 돌리지 않는다
         setControlsEnabled(false);
         status.setText("응시 중: " + student + (session.isKeyboardMode() ? "  [편의 제공 모드]" : "") + "  (CBT 시험 창)");
     }
@@ -248,12 +254,15 @@ public class ExamTab extends JPanel {
         status.setText("시험이 중단되었습니다 (답안 미제출, 임시 저장됨 — 같은 수험자로 다시 열면 이어서 응시).");
     }
 
-    /** 1분마다: 지금까지의 궤적 점수를 감독 서버로 보낸다 (판정 아님, 신호만) */
+    /** 시험 시작 직후와 매 분: 지금까지의 궤적 점수를 감독 서버로 보낸다 (판정 아님, 신호만) */
     private void emitWindow() {
         ExamSession session = current;
         if (session == null || !session.isStarted()) return; // 안내 화면 단계는 건너뜀
+        int minute = elapsedMinute(session);
+        if (minute == lastSignalMinute) return;
+        lastSignalMinute = minute;
         SuspicionReport report = scorer.evaluate(recorder.snapshot(), recorder.getAreaWidth(), recorder.getAreaHeight());
-        sink.emit(ExamSignal.window(seatOf(session), elapsedMinute(session), report, session.getSupervisorNotes()));
+        sink.emit(ExamSignal.window(seatOf(session), minute, report, session.getSupervisorNotes()));
     }
 
     private void stopSignals() {

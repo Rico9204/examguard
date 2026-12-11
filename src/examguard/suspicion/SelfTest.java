@@ -78,6 +78,25 @@ public final class SelfTest {
                 && ls.liveJson(6).contains("\\\"F2\\\""));
         check("연동: Content-Type에 charset이 붙어도 JSON으로 인정", DemoServer.isJson("application/json; charset=utf-8")
                 && !DemoServer.isJson("text/plain"));
+
+        // 여러 좌석 실시간: 응시자 PC 여러 대 + 웹캠 1대
+        LiveSeats seats = new LiveSeats(90_000);
+        seats.applyExam(ExamSignalMessage.parse("{\"seat\":7,\"t\":0,\"signals\":{\"SWEEP\":0.9}}"), 1_000);
+        seats.applyExam(ExamSignalMessage.parse("{\"seat\":12,\"t\":0,\"signals\":{}}"), 1_000);
+        String j = seats.json(2_000);
+        check("좌석: 응시자 두 명이 각자 좌석으로 (점수 섞이지 않음)", seats.visibleCount(2_000) == 2
+                && j.indexOf("\"seat\":6,") < j.indexOf("\"seat\":11,") && j.contains("\"seat\":11,\"total\":-3.8918"));
+        seats.linkWebcam(6, 3_000);
+        seats.webcamScore().window(set(T));
+        check("좌석: 같은 번호의 웹캠 신호는 같은 좌석에 합쳐짐", seats.visibleCount(3_000) == 2
+                && seats.json(3_000).contains("\"webcam\":true,\"exam\":true"));
+        seats.applyExam(ExamSignalMessage.parse("{\"seat\":12,\"t\":9,\"signals\":{\"COPY\":1},\"final\":true}"), 4_000);
+        check("좌석: 90초 넘게 끊긴 좌석은 빠지고 제출한 좌석은 남음", seats.visibleCount(200_000) == 1
+                && seats.json(200_000).contains("\"seat\":11,") && seats.json(200_000).contains("\"submitted\":true"));
+        LiveSeats unlinked = new LiveSeats(90_000);
+        unlinked.webcamScore().window(set(T));
+        check("좌석: 웹캠이 좌석을 고르기 전 창은 감독관 화면에 좌석을 만들지 않음", unlinked.visibleCount(0) == 0
+                && unlinked.webcamScore().total() > Mathx.logit(LiveScore.PRIOR));
         System.out.println(n - fails + "/" + n + " 통과");
         if (fails > 0) System.exit(1);
     }

@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
 /**
  * 웹캠 시연 서버: 시연 페이지와 감독관 화면 제공, 실시간 점수 계산, BLE 스캔 결과 중계,
  * examguard 응시 클라이언트 신호 수신(POST /exam-signal).
- * 실행: java -cp out examguard.suspicion.DemoServer  (또는 run-supervisor.bat)
+ * 실행: java -cp out examguard.suspicion.DemoServer  (또는 run.bat supervisor)
  * 실제 BLE는 별도로 python webcam-demo/ble_scan.py 를 켜야 한다.
  */
 public final class DemoServer {
@@ -27,9 +27,9 @@ public final class DemoServer {
     static final Path DEMO = ProjectFiles.resolve("webcam-demo");
     static final Path DASHBOARD = ProjectFiles.resolve("results", "supervisor_dashboard.html");
 
-    private static final LiveScore score = new LiveScore();
-    private static volatile int seat = -1;
-    private static volatile long seatAt, bleAt;
+    /** 좌석별 실시간 점수 (웹캠 시연 + examguard 응시 클라이언트) */
+    static final LiveSeats seats = new LiveSeats(LIVE_KEEP_MS);
+    private static volatile long bleAt;
     private static volatile byte[] ble;
 
     public static void main(String[] args) throws IOException {
@@ -60,11 +60,7 @@ public final class DemoServer {
         switch (path) {
             case "/ble" -> json(ex, ble != null && System.currentTimeMillis() - bleAt < BLE_KEEP_MS ? new String(ble, StandardCharsets.UTF_8)
                     : "{\"error\":\"BLE 스캐너가 꺼져 있습니다 (python webcam-demo/ble_scan.py)\",\"devices\":[]}");
-            case "/live" -> {
-                long age = System.currentTimeMillis() - seatAt;
-                json(ex, seat < 0 || age > LIVE_KEEP_MS ? "{\"live\":null}"
-                        : "{\"live\":" + score.liveJson(seat) + ",\"age\":" + Math.round(age / 1000.0) + "}");
-            }
+            case "/live" -> json(ex, seats.json(System.currentTimeMillis())); // 실시간 좌석 목록
             case "/dashboard" -> file(ex, DASHBOARD, "text/html; charset=utf-8");
             default -> {
                 Path f = DEMO.resolve(path.equals("/") ? "index.html" : path.substring(1)).normalize();
@@ -81,16 +77,20 @@ public final class DemoServer {
             case "/window" -> {
                 EnumSet<LiveScore.Signal> seen = EnumSet.noneOf(LiveScore.Signal.class);
                 for (LiveScore.Signal s : LiveScore.Signal.values()) if ("1".equals(q.get(s.name()))) seen.add(s);
+                LiveScore score = seats.webcamScore();
                 score.window(seen);
                 json(ex, score.stateJson());
             }
-            case "/reset" -> { score.reset(); json(ex, score.stateJson()); }
-            case "/seat" -> { // 감독관 화면에 반영할 좌석(1~300). 1초마다 보내 연결을 알린다
+            case "/reset" -> { // 웹캠 페이지가 보고 있는 좌석의 점수만 초기화 (그 좌석의 응시 클라이언트 신호도 함께 지워진다)
+                LiveScore score = seats.webcamScore();
+                score.reset();
+                json(ex, score.stateJson());
+            }
+            case "/seat" -> { // 웹캠 페이지가 보고 있는 좌석(1~300). 1초마다 보내 연결을 알린다
                 int n;
                 try { n = Integer.parseInt(q.getOrDefault("n", "")); } catch (NumberFormatException e) { n = 0; }
                 if (n < 1 || n > Simulation.N) { send(ex, 400, "text/plain", new byte[0]); return; }
-                seat = n - 1;
-                seatAt = System.currentTimeMillis();
+                seats.linkWebcam(n - 1, System.currentTimeMillis());
                 json(ex, "{}");
             }
             case "/exam-signal" -> { // examguard 응시 클라이언트의 신호 (examguard.bridge.HttpSuspicionSink)
@@ -102,7 +102,7 @@ public final class DemoServer {
                     return;
                 }
                 if (m.seat() < 1 || m.seat() > Simulation.N) { send(ex, 400, "text/plain", new byte[0]); return; }
-                applyExamSignal(m);
+                seats.applyExam(m, System.currentTimeMillis());
                 json(ex, "{}");
             }
             case "/ble" -> { // ble_scan.py가 보낸 목록을 그대로 보관한다
@@ -112,27 +112,6 @@ public final class DemoServer {
             }
             default -> send(ex, 404, "text/plain", new byte[0]);
         }
-    }
-
-    /**
-     * examguard 신호를 실시간 점수에 넣는다. 감독관 화면의 실시간 좌석은 하나뿐이라(웹캠 시연과 공유)
-     * 이 좌석을 실시간 좌석으로 정한다. 웹캠 시연 페이지의 좌석 번호를 examguard 응시자 번호와 같게 맞춰야 한다.
-     * 모르는 신호 이름은 무시한다(보내는 쪽에 신호가 추가돼도 서버가 깨지지 않도록).
-     */
-    static void applyExamSignal(ExamSignalMessage m) {
-        seat = m.seat() - 1;
-        seatAt = System.currentTimeMillis();
-        for (Map.Entry<String, Double> e : m.signals().entrySet()) {
-            LiveScore.Signal s = examSignal(e.getKey());
-            if (s != null) score.observe(s, e.getValue());
-        }
-        for (String f : m.flags()) score.note(f);
-        if (m.isFinal()) score.note("답안 제출 (" + m.t() + "분)");
-    }
-
-    private static LiveScore.Signal examSignal(String name) {
-        for (LiveScore.Signal s : LiveScore.Signal.values()) if (s.external && s.name().equals(name)) return s;
-        return null;
     }
 
     static boolean isJson(String contentType) {
