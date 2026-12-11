@@ -9,7 +9,7 @@
 > - `ScoreEngine`/`SignalType`(합성 실험 E1~E5)은 바꾸지 않았다 — 실험 재현성 유지. 신호 추가는 실시간 경로(`LiveScore`)에만.
 > - Content-Type 검사를 `application/json; charset=utf-8`도 받도록 완화(preflight 보호는 같음).
 > - 실시간 좌석: 처음엔 하나(웹캠과 공유)였으나 `LiveSeats`로 좌석별 점수를 따로 둠(2026-12-11). `/live`는 `{"live":[좌석별 항목]}`(age·webcam·exam·submitted·minute 포함). 응시 클라이언트는 시험 시작 직후 1회, 이후 경과 분이 바뀔 때마다 보냄.
-> - 열린 항목: SWEEP 가정값(p1 0.30·p0 0.03)이면 손익분기 x≈0.11이라 정상 읽기(궤적 8~15점)도 매분 소폭(+0.06) 의심 쪽으로 쌓인다. 정상 범위 점수를 x=0으로 보내는 변환 또는 p0 재설정 필요.
+> - SWEEP 변환(2026-12-11 해결): 처음엔 x=점수/100이라 정상 읽기(궤적 8~15점)도 손익분기(x≈0.11)를 넘어 매분 소폭 의심 쪽으로 쌓였다. `ExamSignal.sweepStrength`로 x=max(0, 점수-40)/60(40=SuspicionScorer.CAUTION)으로 바꿈. 정상 범위는 x=0(음의 증거), 손익분기 약 47점, 의심 경계 70점은 x=0.5. 서버 p1·p0는 그대로.
 > - 점검: `examguard.suspicion.SelfTest` 21/21(연동 7개 추가), 서버를 띄워 실제 전송 → `/live` 반영 확인.
 >
 > **구현 현황 (2026-12-11)**: `examguard.bridge` = `SuspicionSink`(인터페이스·설정 읽기) · `NullSink`(기본값) ·

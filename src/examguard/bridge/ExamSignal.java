@@ -1,6 +1,7 @@
 package examguard.bridge;
 
 import examguard.analysis.SuspicionReport;
+import examguard.analysis.SuspicionScorer;
 import examguard.data.SessionResult;
 
 import java.util.ArrayList;
@@ -13,7 +14,7 @@ import java.util.Map;
 /**
  * 감독 서버로 보내는 신호 한 건 (불변). 새로 계산하지 않고 이미 있는 결과의 형식만 바꾼다.
  *
- *   SWEEP = 궤적 의심 점수 / 100  (SuspicionReport, 표본이 충분할 때만)
+ *   SWEEP = 궤적 의심 점수에서 정상 범위(40점 미만)를 뺀 세기 0~1  (SuspicionReport, 표본이 충분할 때만)
  *   COPY  = 다른 학생 정답과 2문항 이상 일치하면 1, 아니면 0  (AnswerCheck, 제출 때만)
  *   flags = 감독관 참고 항목 (판정 아님)
  *
@@ -54,9 +55,17 @@ public final class ExamSignal {
 
     /** 표본이 부족하면 점수가 의미 없으므로 아예 보내지 않는다 (0으로 보내면 "정상"으로 오해됨) */
     private static void putSweep(Map<String, Double> s, SuspicionReport report) {
-        if (report != null && report.isSufficient()) {
-            s.put(SWEEP, Math.max(0, Math.min(100, report.getTotal())) / 100.0);
-        }
+        if (report != null && report.isSufficient()) s.put(SWEEP, sweepStrength(report.getTotal()));
+    }
+
+    /**
+     * 궤적 점수(0~100) → 증거 세기 x∈[0,1]. 정상 범위(주의 기준 미만)는 0, 그 위를 0~1로 편다.
+     * 점수/100을 그대로 쓰면 정상 읽기(8~15점)도 감독 서버의 SWEEP 손익분기(x≈0.11)를 넘어
+     * 성실한 응시자가 매분 조금씩 의심 쪽으로 쌓였다. 변환 후 손익분기는 약 47점(주의 구간 아래쪽).
+     */
+    public static double sweepStrength(int total) {
+        int t = Math.max(0, Math.min(100, total));
+        return Math.max(0, t - SuspicionScorer.CAUTION) / (double) (100 - SuspicionScorer.CAUTION);
     }
 
     public int getSeat() { return seat; }

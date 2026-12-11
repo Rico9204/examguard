@@ -85,7 +85,7 @@ JDK 17 이상이 필요합니다.
 | `run.bat selftest` | 자체 점검 두 가지 (응시 클라이언트 + 감독 서버) |
 
 - 실제 BLE를 쓸 때만 다른 창에서 `python webcam-demo/ble_scan.py` (`pip install bleak` 필요).
-- **신호 흐름**: 응시 중 1분마다 `POST /exam-signal` `{"seat":7,"t":3,"signals":{"SWEEP":0.81},"flags":[...],"final":false}`, 제출 때 `COPY`와 감독 확인 권장 항목을 담아 `"final":true`로 한 번 더. 서버는 `LiveScore`의 SWEEP·COPY 신호(웹캠 신호와 같은 우도비 식)에 넣고, 참고 사항은 근거 목록에 점수 0으로 남깁니다.
+- **신호 흐름**: 응시 중 1분마다 `POST /exam-signal` `{"seat":7,"t":3,"signals":{"SWEEP":0.68},"flags":[...],"final":false}`(SWEEP = 궤적 점수에서 정상 범위 40점을 뺀 세기 0~1), 제출 때 `COPY`와 감독 확인 권장 항목을 담아 `"final":true`로 한 번 더. 서버는 `LiveScore`의 SWEEP·COPY 신호(웹캠 신호와 같은 우도비 식)에 넣고, 참고 사항은 근거 목록에 점수 0으로 남깁니다.
 - 응시 클라이언트는 판정하지 않습니다. 서버가 꺼져 있어도 시험은 멈추지 않습니다(비동기, 실패 로그 1줄).
 - **여러 좌석 실시간**: 응시자 PC마다 자기 좌석으로 표시됩니다(`LiveSeats`). 웹캠 시연은 페이지에서 고른 좌석으로 가며, 응시자 번호와 같은 번호를 고르면 한 좌석에 합쳐집니다. 90초 넘게 신호가 없으면 빠지고, 답안을 제출한 좌석은 남습니다. 실시간이 아닌 좌석은 합성 데이터입니다.
 - **가정값**: 신호 이름 SWEEP/COPY, 좌석 = 응시자 번호, SWEEP·COPY의 p1·p0·상한. 근거와 열린 항목은 `docs/integration-design.md`.

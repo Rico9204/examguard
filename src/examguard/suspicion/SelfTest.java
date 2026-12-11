@@ -79,6 +79,14 @@ public final class SelfTest {
         check("연동: Content-Type에 charset이 붙어도 JSON으로 인정", DemoServer.isJson("application/json; charset=utf-8")
                 && !DemoServer.isJson("text/plain"));
 
+        // 궤적 점수 변환: examguard.SelfTest 3번의 읽기(8~15점)·훑기(56~80점) 점수로 서버 쪽 증거 방향 확인
+        var sw = LiveScore.Signal.SWEEP;
+        boolean readersNotUp = true, sweepersUp = true;
+        for (int total : new int[]{8, 9, 10, 15, 39}) readersNotUp &= ScoreEngine.llr(examguard.bridge.ExamSignal.sweepStrength(total), sw.p1, sw.p0) <= 0;
+        for (int total : new int[]{56, 75, 77, 80}) sweepersUp &= ScoreEngine.llr(examguard.bridge.ExamSignal.sweepStrength(total), sw.p1, sw.p0) > 0;
+        check("연동: 정상 읽기 궤적 점수는 의심을 올리지 않음", readersNotUp);
+        check("연동: 훑기 궤적 점수는 의심을 올림", sweepersUp);
+
         // 여러 좌석 실시간: 응시자 PC 여러 대 + 웹캠 1대
         LiveSeats seats = new LiveSeats(90_000);
         seats.applyExam(ExamSignalMessage.parse("{\"seat\":7,\"t\":0,\"signals\":{\"SWEEP\":0.9}}"), 1_000);
