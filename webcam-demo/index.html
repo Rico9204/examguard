@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ExamGuard 웹캠 실시간 시연</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel2:#111827; --text:#e2e8f0; --muted:#94a3b8;
+    --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --accent:#38bdf8; --line:#334155;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Malgun Gothic",system-ui,sans-serif;}
+  header{padding:14px 18px;border-bottom:1px solid var(--line);}
+  header h1{margin:0 0 4px;font-size:18px;}
+  .banner{background:#3f2d12;border:1px solid var(--warn);color:#fde68a;padding:8px 12px;border-radius:8px;font-size:13px;margin-top:8px;}
+  main{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;padding:16px;max-width:1280px;margin:0 auto;}
+  @media (max-width:880px){ main{grid-template-columns:1fr;} }
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;}
+  .video-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden;}
+  video,canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);}
+  canvas{pointer-events:none;}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center;}
+  button, select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  button.primary{background:#0ea5e9;border-color:#0ea5e9;color:#04202b;font-weight:600;}
+  #btnBle.on{background:var(--warn);border-color:var(--warn);color:#2a1a02;font-weight:600;}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+  .badge{padding:5px 10px;border-radius:999px;background:var(--panel2);color:var(--muted);font-size:12px;border:1px solid var(--line);}
+  .badge.on{background:var(--bad);color:#fff;border-color:var(--bad);}
+  .timerline{margin-top:8px;font-size:12px;color:var(--muted);}
+  #statusText{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px;}
+  .total{display:flex;align-items:baseline;gap:14px;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:10px;}
+  .prob{font-size:34px;font-weight:700;}
+  .prob.low{color:var(--ok);} .prob.mid{color:var(--warn);} .prob.high{color:var(--bad);}
+  .llr{font-size:13px;color:var(--muted);}
+  .sig-row{margin-bottom:10px;}
+  .sig-row .label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:3px;}
+  .sig-row .track{position:relative;height:10px;background:var(--panel2);border-radius:6px;overflow:hidden;border:1px solid var(--line);}
+  .sig-row .zero{position:absolute;top:0;bottom:0;width:1px;background:var(--line);}
+  .sig-row .fill{position:absolute;top:0;bottom:0;background:var(--accent);}
+  .sig-row .fill.neg{background:#64748b;}
+  .sig-row .fill.capped{background:var(--bad);}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}
+  th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);}
+  th{color:var(--muted);font-weight:500;}
+  tbody{display:block;max-height:220px;overflow-y:auto;}
+  thead,tbody tr{display:table;width:100%;table-layout:fixed;}
+  details{margin-top:10px;font-size:12px;color:var(--muted);}
+  details table td,details table th{font-size:11px;}
+  .assume{color:var(--warn);}
+</style>
+</head>
+<body>
+<header>
+  <h1>ExamGuard — 웹캠 실시간 시연 (프로토타입)</h1>
+  <div class="banner">
+    ⚠️ handoff.md 1번 항목 구현: 고개 이탈 / 손-얼굴 접촉 / 자리 이탈(얼굴·어깨 모두 안 보임) / 얼굴 2개 이상 감지 + 모의 BLE 버튼.
+    점수는 Java 서버가 ScoreEngine의 우도비 식으로 계산하며, 시연용으로 감점 바닥(0)·반복 가중치·상향된 상한을 적용했습니다. 모든 신호 확률(p1,p0)·상한값은 가정값이며 실측 전입니다 — 자동 판정이 아니라 감독관 확인용 순위입니다.
+    카메라 영상은 서버로 전송되지 않고 이 브라우저 안에서만 처리됩니다.
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="video-wrap">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="controls">
+      <select id="sourceSel">
+        <option value="webcam" selected>입력: 웹캠</option>
+        <option value="file">입력: 영상 파일</option>
+      </select>
+      <input type="file" id="videoFile" accept="video/*" style="display:none" />
+      <label id="loopLabel" style="display:none;font-size:12px;color:var(--muted);"><input type="checkbox" id="loopChk" checked /> 반복 재생</label>
+      <button id="btnStart" class="primary">카메라 시작</button>
+      <button id="btnStop" disabled>정지</button>
+      <select id="windowSel">
+        <option value="60000" selected>창 길이: 1분(설계값)</option>
+        <option value="15000">창 길이: 15초(데모)</option>
+        <option value="5000">창 길이: 5초(데모)</option>
+      </select>
+      <button id="btnBle">모의 BLE 글래스 광고: 꺼짐</button>
+      <button id="btnReset">점수 초기화</button>
+    </div>
+    <div class="controls">
+      <label style="font-size:12px;color:var(--muted);">감독관 화면 좌석 번호 <input type="number" id="seatNo" value="5" min="1" max="300" style="width:64px;" /></label>
+      <span id="seatInfo" style="font-size:12px;color:var(--muted);"></span>
+      <a href="/dashboard" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);">감독관 화면 새 창으로 열기</a>
+    </div>
+    <div class="controls">
+      <select id="bleTarget" aria-label="실제 BLE 대상 기기" style="max-width:100%;"><option value="">실제 BLE 대상: 선택 안 함</option></select>
+      <label style="font-size:12px;color:var(--muted);">신호 세기 <input type="number" id="bleMinRssi" value="-75" min="-100" max="-30" style="width:60px;" /> dBm 이상</label>
+      <span id="bleStatus" style="font-size:12px;color:var(--muted);">실제 BLE: python ble_scan.py 로 켜야 사용 가능</span>
+    </div>
+    <div class="badges">
+      <span id="badgeBLE" class="badge">실제 BLE 감지</span>
+      <span id="badgeGAZE" class="badge">고개 이탈</span>
+      <span id="badgeTOUCH" class="badge">손-얼굴 접촉</span>
+      <span id="badgeSEAT" class="badge">자리 이탈</span>
+      <span id="badgeMULTI" class="badge">얼굴 2개 이상</span>
+    </div>
+    <div class="manual-test" style="margin-top:10px;">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">카메라/영상 없이 점수식만 확인: 클릭하면 그 신호가 이번 창에 x=1로 기록됨</div>
+      <button id="manGAZE">고개 이탈 발생</button>
+      <button id="manTOUCH">손-얼굴 접촉 발생</button>
+      <button id="manSEAT">자리 이탈 발생</button>
+      <button id="manMULTI">얼굴 2개 발생</button>
+    </div>
+    <div class="timerline">다음 집계까지: <span id="timerText">-</span></div>
+    <div id="statusText">카메라 시작을 누르면 모델을 불러옵니다 (최초 1회, 인터넷 필요).</div>
+  </section>
+
+  <section>
+    <div class="total">
+      <div id="probText" class="prob low">정상 범위</div>
+      <div class="llr">누적 LLR = <span id="llrText">0.00</span> (확률 아님 · 0 초과 주의, 3 초과 확인 권장, 6 초과 우선 확인)</div>
+    </div>
+    <div id="bars"></div>
+    <h3 style="margin:14px 0 4px;font-size:14px;">근거 사건 로그 (x≥0.3 &amp; Δ&gt;0, ScoreEngine과 동일 조건)</h3>
+    <table>
+      <thead><tr><th style="width:70px;">시간</th><th>신호</th><th style="width:40px;">x</th><th style="width:70px;">Δ(LLR)</th></tr></thead>
+      <tbody id="evidenceBody"></tbody>
+    </table>
+    <details>
+      <summary>신호별 가정값(p1, p0, 상한) 보기</summary>
+      <table id="assumeTable"></table>
+    </details>
+  </section>
+</main>
+
+<script type="module">
+const MP_VERSION = "0.10.14";
+const { FaceLandmarker, HandLandmarker, PoseLandmarker, FilesetResolver } =
+  await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`);
+
+// ---- 점수는 Java 서버(DemoServer → LiveScore)가 계산한다. 여기서는 결과를 그리기만 한다 ----
+async function api(path){
+  const res = await fetch(path, { method:"POST", headers:{ "Content-Type":"application/json" } });
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+const barsEl = document.getElementById("bars");
+const evidenceBody = document.getElementById("evidenceBody");
+let barEls = null;
+
+function render(state){
+  if (!barEls){
+    barEls = state.signals.map(s => {
+      const row = document.createElement("div"); row.className = "sig-row";
+      row.innerHTML = `<div class="label"><span>${s.label}</span><span class="val"></span></div><div class="track"><div class="fill"></div></div>`;
+      barsEl.appendChild(row);
+      return { fill: row.querySelector(".fill"), val: row.querySelector(".val") };
+    });
+    document.getElementById("assumeTable").innerHTML = "<tr><th>신호</th><th>p1</th><th>p0</th><th>상한</th><th>비고</th></tr>" +
+      state.signals.map(s => `<tr><td>${s.label}</td><td>${s.p1}</td><td>${s.p0}</td><td>${s.cap}</td><td class="assume">${s.note}</td></tr>`).join("");
+  }
+  state.signals.forEach((s,i) => {
+    const capped = s.raw >= s.cap;
+    barEls[i].fill.style.left = "0%";
+    barEls[i].fill.style.width = (s.raw/s.cap)*100 + "%";
+    barEls[i].fill.className = "fill" + (capped ? " capped" : "");
+    barEls[i].val.textContent = `${s.value.toFixed(2)} / ${s.cap}${capped ? " (상한 도달)" : ""}`;
+  });
+  const p = document.getElementById("probText");
+  p.textContent = state.band;
+  p.className = "prob " + (state.total <= 0 ? "low" : state.total <= 6 ? "mid" : "high");
+  document.getElementById("llrText").textContent = state.total.toFixed(2);
+  evidenceBody.innerHTML = state.events.map(([t,label,d]) => `<tr><td>${t}</td><td>${label}</td><td>1</td><td>+${d.toFixed(2)}</td></tr>`).join("");
+}
+function serverDown(){
+  document.getElementById("statusText").textContent = "점수 서버에 연결할 수 없습니다. java -cp out kr.examguard.suspicion.DemoServer 를 실행하세요.";
+}
+
+// ---- 창(윈도) 집계 ----
+let gazeAwayMs = 0, touchMs = 0, noFaceMs = 0, multiMs = 0;
+let windowFlags = { GAZE:false, TOUCH:false, SEAT:false, MULTI:false };
+let bleOn = false;
+let currentWindowMs = 60000;
+let windowEndAt = performance.now() + currentWindowMs;
+let commitTimer = null;
+
+function clearWindow(){
+  windowFlags = { GAZE:false, TOUCH:false, SEAT:false, MULTI:false };
+  for (const k of ["BLE","GAZE","TOUCH","SEAT","MULTI"]) document.getElementById("badge"+k).classList.remove("on");
+  gazeAwayMs = touchMs = noFaceMs = multiMs = 0;
+}
+
+async function commitWindow(){
+  const seen = { ...windowFlags, BLE: bleOn || windowFlags.BLE };
+  clearWindow();
+  windowEndAt = performance.now() + currentWindowMs;
+  try { render(await api("/window?" + ["GAZE","TOUCH","SEAT","MULTI","BLE"].map(k => `${k}=${seen[k] ? 1 : 0}`).join("&"))); }
+  catch { serverDown(); }
+}
+
+function restartWindowTimer(ms){
+  currentWindowMs = ms;
+  if (commitTimer) clearInterval(commitTimer);
+  windowEndAt = performance.now() + ms;
+  commitTimer = setInterval(commitWindow, ms);
+}
+setInterval(() => {
+  const remain = Math.max(0, Math.ceil((windowEndAt - performance.now())/1000));
+  document.getElementById("timerText").textContent = remain + "초";
+}, 250);
+
+document.getElementById("windowSel").addEventListener("change", e => restartWindowTimer(Number(e.target.value)));
+document.getElementById("btnBle").addEventListener("click", () => {
+  bleOn = !bleOn;
+  const b = document.getElementById("btnBle");
+  b.textContent = "모의 BLE 글래스 광고: " + (bleOn ? "켜짐" : "꺼짐");
+  b.classList.toggle("on", bleOn);
+});
+async function resetScore(){
+  clearWindow();
+  try { render(await api("/reset")); } catch { serverDown(); }
+}
+document.getElementById("btnReset").addEventListener("click", resetScore);
+
+// ---- 감독관 화면 연동 (좌석 번호 1~300, 20열) ----
+const seatNo = document.getElementById("seatNo");
+async function pushLive(){
+  const n = Number(seatNo.value), ok = Number.isInteger(n) && n >= 1 && n <= 300;
+  const info = document.getElementById("seatInfo");
+  if (!ok){ info.textContent = "1~300 사이 번호를 입력하세요"; return; }
+  const where = `S-${999+n} (${Math.floor((n-1)/20)+1}행 ${(n-1)%20+1}열)`;
+  try { await api("/seat?n=" + n); info.textContent = `→ ${where} 전송 중`; }
+  catch { info.textContent = `${where} · 연동 불가 (Java 서버 필요)`; }
+}
+setInterval(pushLive, 1000);
+
+// ---- 실제 BLE (ble_scan.py가 보낸 주변 광고 목록을 서버가 /ble 로 준다) ----
+const bleTarget = document.getElementById("bleTarget");
+const bleStatus = document.getElementById("bleStatus");
+async function pollBle(){
+  try {
+    const res = await fetch("/ble", { cache:"no-store" });
+    if (!res.ok) throw new Error();
+    const { error, devices } = await res.json();
+    // 휴대폰 등은 주소가 주기적으로 바뀌므로 이름이 있으면 이름으로 고정한다
+    const keyOf = d => d.name ? "n:" + d.name : "a:" + d.id;
+    // 목록을 펼쳐 둔 동안에는 갈아엎지 않는다
+    if (document.activeElement !== bleTarget){
+      const chosen = bleTarget.value, chosenText = bleTarget.selectedOptions[0].textContent;
+      const opts = new Map(devices.map(d => [keyOf(d), `${d.name || d.id} (${d.rssi} dBm${d.companies.length ? ", 제조사 " + d.companies.join(" ") : ""})`]));
+      if (chosen && !opts.has(chosen)) opts.set(chosen, chosenText);
+      // 기기 이름은 남이 정한 문자열이라 innerHTML 대신 Option으로 넣는다
+      bleTarget.replaceChildren(new Option("실제 BLE 대상: 선택 안 함", ""), ...[...opts].map(([v,t]) => new Option(t, v)));
+      bleTarget.value = chosen;
+    }
+    const hit = devices.find(d => keyOf(d) === bleTarget.value && d.age <= 2 && d.rssi >= Number(document.getElementById("bleMinRssi").value));
+    if (hit) setFlag("BLE");
+    bleStatus.textContent = error ? "실제 BLE: " + error : `주변 ${devices.length}개` + (hit ? ` · 대상 ${hit.rssi} dBm` : bleTarget.value ? " · 대상 안 잡힘" : "");
+  } catch {
+    bleStatus.textContent = "실제 BLE: 서버에 연결할 수 없습니다";
+  }
+  setTimeout(pollBle, 1000);
+}
+pollBle();
+
+// ---- MediaPipe 설정 ----
+const video = document.getElementById("video");
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d");
+const statusText = document.getElementById("statusText");
+
+let faceLandmarker, handLandmarker, poseLandmarker, running = false, rafId = null;
+let lastFrameTs = 0;
+const TH = { gazeDeg: 28, gazeSustainMs: 1500, touchSustainMs: 700, seatSustainMs: 3000, multiSustainMs: 500 };
+
+async function createWithFallback(Cls, opts){
+  try { return await Cls.createFromOptions(visionFileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: "GPU" } }); }
+  catch (e) { return await Cls.createFromOptions(visionFileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: "CPU" } }); }
+}
+
+let visionFileset = null;
+async function ensureModels(){
+  if (faceLandmarker && handLandmarker && poseLandmarker) return;
+  statusText.textContent = "모델 불러오는 중... (최초 1회)";
+  visionFileset = await FilesetResolver.forVisionTasks(
+    `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`
+  );
+  faceLandmarker = await createWithFallback(FaceLandmarker, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" },
+    outputFacialTransformationMatrixes: true,
+    runningMode: "VIDEO",
+    numFaces: 2,
+  });
+  handLandmarker = await createWithFallback(HandLandmarker, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
+    runningMode: "VIDEO",
+    numHands: 2,
+  });
+  poseLandmarker = await createWithFallback(PoseLandmarker, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" },
+    runningMode: "VIDEO",
+  });
+  statusText.textContent = "모델 로딩 완료.";
+}
+
+function faceBBox(lm){
+  let minX=1,minY=1,maxX=0,maxY=0;
+  for (const p of lm){ if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x; if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y; }
+  return { minX, minY, maxX, maxY };
+}
+function expandBBox(b, fx, fy){
+  const w = b.maxX-b.minX, h = b.maxY-b.minY;
+  return { minX: b.minX-w*fx, maxX: b.maxX+w*fx, minY: b.minY-h*fy, maxY: b.maxY+h*fy };
+}
+function pointInBBox(x,y,b){ return x>=b.minX && x<=b.maxX && y>=b.minY && y<=b.maxY; }
+function pickPrimaryFaceIndex(faceLandmarks){
+  let best=-1, bestArea=-1;
+  for (let i=0;i<faceLandmarks.length;i++){
+    const b = faceBBox(faceLandmarks[i]);
+    const area = (b.maxX-b.minX)*(b.maxY-b.minY);
+    if (area > bestArea){ bestArea = area; best = i; }
+  }
+  return best;
+}
+// ZYX 오일러 분해로 얼굴 회전행렬에서 좌우(yaw)만 근사 추출 (임계값 기반 데모용, 정밀 측정용 아님)
+function yawDegFromMatrix(m){
+  const r20=m[8], r21=m[9], r22=m[10];
+  const yaw = Math.atan2(-r20, Math.sqrt(r21*r21 + r22*r22));
+  return yaw*180/Math.PI;
+}
+
+// 고개를 숙이거나 돌리면 얼굴을 놓치므로, 어깨(11, 12)가 화면에 보이면 자리에 있는 것으로 본다
+function shouldersVisible(poseRes){
+  const lm = poseRes.landmarks && poseRes.landmarks[0];
+  return !!lm && [11,12].some(i => lm[i].visibility > 0.5 && pointInBBox(lm[i].x, lm[i].y, { minX:0, minY:0, maxX:1, maxY:1 }));
+}
+
+function processFrame(faceRes, handRes, bodyThere, dt){
+  const faces = faceRes.faceLandmarks || [];
+  if (faces.length === 0){
+    noFaceMs = bodyThere ? 0 : noFaceMs + dt; gazeAwayMs = 0;
+  } else {
+    noFaceMs = 0;
+    const idx = pickPrimaryFaceIndex(faces);
+    const mats = faceRes.facialTransformationMatrixes;
+    if (mats && mats[idx]){
+      const yaw = yawDegFromMatrix(mats[idx].data);
+      if (Math.abs(yaw) > TH.gazeDeg) gazeAwayMs += dt; else gazeAwayMs = Math.max(0, gazeAwayMs - dt*2);
+    }
+    const hands = (handRes && handRes.landmarks) || [];
+    if (hands.length){
+      const fb = expandBBox(faceBBox(faces[idx]), 0.35, 0.45);
+      let contact = false;
+      outer: for (const hand of hands){
+        for (const pi of [0,4,8,12,16,20]){
+          const p = hand[pi];
+          if (p && pointInBBox(p.x, p.y, fb)){ contact = true; break outer; }
+        }
+      }
+      touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
+    } else {
+      touchMs = Math.max(0, touchMs - dt*2);
+    }
+  }
+  multiMs = faces.length >= 2 ? multiMs + dt : 0;
+
+  if (noFaceMs >= TH.seatSustainMs) setFlag("SEAT");
+  if (gazeAwayMs >= TH.gazeSustainMs) setFlag("GAZE");
+  if (touchMs >= TH.touchSustainMs) setFlag("TOUCH");
+  if (multiMs >= TH.multiSustainMs) setFlag("MULTI");
+
+  draw(faces, (handRes && handRes.landmarks) || [], faces.length ? pickPrimaryFaceIndex(faces) : -1);
+}
+
+function setFlag(key){
+  if (!windowFlags[key]){
+    windowFlags[key] = true;
+    document.getElementById("badge"+key).classList.add("on");
+  }
+}
+
+function draw(faces, hands, primaryIdx){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  faces.forEach((lm, i) => {
+    const b = faceBBox(lm);
+    ctx.strokeStyle = i === primaryIdx ? "#4ade80" : "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.minX*canvas.width, b.minY*canvas.height, (b.maxX-b.minX)*canvas.width, (b.maxY-b.minY)*canvas.height);
+  });
+  ctx.fillStyle = "#38bdf8";
+  hands.forEach(hand => hand.forEach(p => {
+    ctx.beginPath(); ctx.arc(p.x*canvas.width, p.y*canvas.height, 3, 0, Math.PI*2); ctx.fill();
+  }));
+}
+
+async function loop(){
+  if (!running) return;
+  const now = performance.now();
+  const dt = lastFrameTs ? (now - lastFrameTs) : 0;
+  lastFrameTs = now;
+  try {
+    const faceRes = faceLandmarker.detectForVideo(video, now);
+    const handRes = handLandmarker.detectForVideo(video, now);
+    // 자세 모델은 얼굴을 놓친 프레임에서만 돌린다
+    const bodyThere = faceRes.faceLandmarks.length > 0 || shouldersVisible(poseLandmarker.detectForVideo(video, now));
+    processFrame(faceRes, handRes, bodyThere, dt);
+  } catch (e) { /* 모델 추론 중 일시 오류는 다음 프레임에서 재시도 */ }
+  rafId = requestAnimationFrame(loop);
+}
+
+const sourceSel = document.getElementById("sourceSel");
+const videoFileInput = document.getElementById("videoFile");
+const loopLabel = document.getElementById("loopLabel");
+const btnStart = document.getElementById("btnStart");
+let objectUrl = null;
+
+function applySourceMode(){
+  const isFile = sourceSel.value === "file";
+  videoFileInput.style.display = isFile ? "" : "none";
+  loopLabel.style.display = isFile ? "" : "none";
+  btnStart.textContent = isFile ? "영상 재생 시작" : "카메라 시작";
+}
+sourceSel.addEventListener("change", applySourceMode);
+applySourceMode();
+
+btnStart.addEventListener("click", async () => {
+  const btnStop = document.getElementById("btnStop");
+  btnStart.disabled = true;
+  try {
+    await ensureModels();
+    if (sourceSel.value === "file"){
+      const file = videoFileInput.files[0];
+      if (!file){ statusText.textContent = "영상 파일을 먼저 선택하세요."; btnStart.disabled = false; return; }
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      video.srcObject = null;
+      video.src = objectUrl;
+      video.loop = document.getElementById("loopChk").checked;
+      await video.play();
+    } else {
+      video.removeAttribute("src"); video.load();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480, facingMode:"user" } });
+      video.srcObject = stream;
+      await video.play();
+    }
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    running = true; lastFrameTs = 0;
+    restartWindowTimer(Number(document.getElementById("windowSel").value));
+    rafId = requestAnimationFrame(loop);
+    btnStop.disabled = false;
+    sourceSel.disabled = true; videoFileInput.disabled = true;
+    statusText.textContent = "실행 중.";
+  } catch (e) {
+    statusText.textContent = "오류: " + e.message + " (카메라 권한, 또는 storage.googleapis.com / cdn.jsdelivr.net 접근 가능 여부를 확인하세요. file://로 열었다면 로컬 서버로 다시 열어보세요.)";
+    btnStart.disabled = false;
+  }
+});
+
+document.getElementById("btnStop").addEventListener("click", () => {
+  running = false;
+  clearWindow();
+  if (rafId) cancelAnimationFrame(rafId);
+  if (commitTimer) clearInterval(commitTimer);
+  const stream = video.srcObject;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  video.srcObject = null;
+  video.removeAttribute("src"); video.load();
+  if (objectUrl){ URL.revokeObjectURL(objectUrl); objectUrl = null; }
+  btnStart.disabled = false;
+  document.getElementById("btnStop").disabled = true;
+  sourceSel.disabled = false; videoFileInput.disabled = false;
+  statusText.textContent = "정지됨.";
+});
+
+for (const key of ["GAZE","TOUCH","SEAT","MULTI"]){
+  document.getElementById("man"+key).addEventListener("click", () => setFlag(key));
+}
+
+restartWindowTimer(Number(document.getElementById("windowSel").value));
+resetScore(); // 새로 열면 점수를 처음부터 시작한다
+</script>
+</body>
+</html>

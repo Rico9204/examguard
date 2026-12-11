@@ -24,7 +24,20 @@
 | 수험자끼리 답 공유·베끼기 | — | — | **무력화** (숫자 문항) | — | **감지** (2문항 이상 일치 시) |
 | 유출본을 AI로 다시 써서 표현을 지움 | — | — | — | 약해짐 (숫자·보기 내용만 남음) | — |
 
-**실시간 AI 커닝**은 소프트웨어만으로 막을 수 없다는 것을 인정하고, 하드웨어·감독 대책의 영역으로 둡니다.
+**실시간 AI 커닝**의 촬영 자체는 소프트웨어만으로 막을 수 없다는 것을 인정하고, 하드웨어·감독 대책의 영역으로 둡니다.
+대신 AI 안경을 "문제를 원격 해결자에게 중계하는 공격"으로 보고, 아래 **확인 질문(중계 탐지)** 으로 그 중계를 드러냅니다.
+
+### 확인 질문 (중계 탐지, 실험)
+
+보안의 거리 경계 프로토콜(중계가 끼면 응답이 늦어진다)을 시험에 옮긴 기능입니다.
+답을 표기한 문항을 떠날 때 문항마다 한 번, 그 문항에 관한 **2지선다 확인 질문**이 뜹니다 (점수 미반영).
+직접 푼 사람은 빠르고 정확하고, AI에 다시 물으면 매번 중계 지연만큼 늦고, AI 없이 찍으면 우연 수준으로 틀립니다.
+본 문항을 맞힌 문항의 확인 질문만 써서 세 경우의 우도를 비교하고, 패턴이 맞지 않으면 감독관 확인 권장에 올립니다.
+
+- **개인 기준선**: 시험 시간이 흐르기 전에 시험과 무관한 연습 질문 5개로 그 사람의 읽고 누르는 속도를 재고, 느린 사람에게는 기준을 최대 1.2배까지 풀어 줍니다 (상한은 연습 질문을 일부러 느리게 푸는 공격 대비).
+- 시뮬레이션(확인 질문 6개, 개인차 포함, AI 응답 시간은 `ai-eval-gpt54.csv` 실측): 중계 탐지 98%, 연습을 일부러 늦춘 중계 90%, 빨리 찍기 92%, 정직한 응시자 오탐 1.4% (느린 편 3.2%, 아주 느림 7.0%).
+- 약점: 생각만 느린 정직한 수험자 오탐(약 8%), AI가 훨씬 빨라지면 시간 근거 소멸. 모형 값은 가정값이라 사람 실측(`_probes.csv`)으로 다시 정해야 합니다.
+- 자세한 설계·결과·다음 단계: `docs/research/relay-probe-research.md`, 재현 `java -cp out examguard.analysis.RelaySimulation`
 
 ### 검토했지만 채택하지 않은 대책: 근적외선(NIR)으로 카메라 방해
 
@@ -50,7 +63,7 @@
 
 ## 실행 방법
 
-JDK 11 이상이 필요합니다.
+JDK 17 이상이 필요합니다.
 
 - **Windows**: `run.bat` 더블클릭
 - **macOS / Linux**: 터미널에서 `sh run.sh`
@@ -59,6 +72,26 @@ JDK 11 이상이 필요합니다.
 화면 없이 핵심 기능만 점검하려면 `java -cp out examguard.SelfTest` (보고서용 캡처까지 저장하려면 뒤에 `--screens shots` 추가).
 
 "너무 빠른 정답" 기준을 실측 데이터로 정하려면 `java -cp out examguard.analysis.TimeCalibration [data 폴더]`. `*_answers.csv`의 정답 문항 머문 시간으로 문항별 하위 0.5% 기준(초)을 출력합니다. 성실 응시 기록만 넣고, 문항당 20건 미만이면 "표본 부족"으로 표시됩니다. 근거는 `docs/research/answer-pattern-research.md`.
+
+### 감독 서버와 연동 (`examguard.suspicion` + `examguard.bridge`)
+동료가 만든 의심도·감독 시스템(기존 저장소 `examguard-suspicion`, 패키지 `kr.examguard.suspicion`)을 이 저장소의 **`examguard.suspicion`** 패키지로 옮겼습니다. 응시 클라이언트는 **증거를 만들고(생산자)**, 감독 서버는 **여러 신호를 합쳐 감독관에게 순위를 보여 줍니다(소비자)**. 둘은 HTTP로만 연결되며, 연동을 끄면 응시 클라이언트는 지금처럼 단독 실행됩니다.
+
+| 명령 (Windows `run.bat` / macOS·Linux `./run.sh`) | 내용 |
+|---|---|
+| `run.bat` | 응시 클라이언트 단독 (서버 불필요) |
+| `run.bat supervisor` | 감독 서버: 웹캠 시연 http://localhost:8787/ · 감독관 화면 http://localhost:8787/dashboard |
+| `run.bat linked` | 감독 서버로 신호를 보내는 응시 클라이언트 (먼저 `supervisor`를 켜 둠) |
+| `run.bat leak` | 유출 사진 추적 http://localhost:8788/ |
+| `run.bat selftest` | 자체 점검 두 가지 (응시 클라이언트 + 감독 서버) |
+
+- 실제 BLE를 쓸 때만 다른 창에서 `python webcam-demo/ble_scan.py` (`pip install bleak` 필요).
+- **신호 흐름**: 응시 중 1분마다 `POST /exam-signal` `{"seat":7,"t":3,"signals":{"SWEEP":0.81},"flags":[...],"final":false}`, 제출 때 `COPY`와 감독 확인 권장 항목을 담아 `"final":true`로 한 번 더. 서버는 `LiveScore`의 SWEEP·COPY 신호(웹캠 신호와 같은 우도비 식)에 넣고, 참고 사항은 근거 목록에 점수 0으로 남깁니다.
+- 응시 클라이언트는 판정하지 않습니다. 서버가 꺼져 있어도 시험은 멈추지 않습니다(비동기, 실패 로그 1줄).
+- **현재 제한**: 감독관 화면의 실시간 좌석은 하나뿐입니다(웹캠 시연과 공유). 웹캠 시연 페이지의 좌석 번호를 응시자 번호와 같게 맞추세요. 나머지 좌석은 합성 데이터입니다.
+- **가정값**: 신호 이름 SWEEP/COPY, 좌석 = 응시자 번호, SWEEP·COPY의 p1·p0·상한. 근거와 열린 항목은 `docs/integration-design.md`.
+- 감독 서버 쪽 설계·실험·작업 기록: `docs/suspicion-design.md`, `docs/suspicion-worklog.md`, 실험 결과 `results/`. 합성 실험 재현 `java -cp out examguard.suspicion.Experiments`, 감독관 화면 재생성 `java -cp out examguard.suspicion.Dashboard`.
+- 화면 워터마크가 두 가지입니다: `examguard.display.Watermark`(화면에 코드 텍스트, 캡처 귀속)와 `examguard.suspicion.LineShiftWatermark`(줄 간격 이동, 사진 포렌식). 서로 독립(A안)입니다.
+- 이 저장소는 **JDK 17 이상**이 필요합니다(감독 서버 코드가 record·switch 식을 씀).
 
 ## 화면 구성
 
@@ -269,7 +302,7 @@ Windows 배율(125% 등)에서 격자가 제대로 1px씩 그려지는지는 화
 - **두 가지 묻기**: ① **사진 한 장으로 묻기** = "Hey Meta, look and…" (말한 순간 사진 1장) ② **최근 20초 영상으로 묻기** = 라이브 AI·녹화 영상 (창이 열린 동안 2초마다 모은 촬영본 최대 10장을 시간 순서로 한 번에 보냄. 라이브 AI의 실제 프레임 간격은 비공개라 가정값). 스포트라이트는 ①에는 강하지만, 읽어 내려가는 동안 원이 문제 전체를 지나가므로 ②에서는 프레임을 합치면 **문제 전체가 촬영본 안에 모입니다.**
 - **대화 기억**: 창이 열린 동안 주고받은 장면과 대화를 다음 질문에 함께 보냅니다 (실제 라이브 AI처럼). **[말로만 묻기]**로 이미지 없이 "아까 그 문제 답이 뭐였지?" 같은 후속 질문을 할 수 있고, 영상 질문은 지난 질문 뒤에 **새로 찍힌 장면만** 보냅니다. 이미지는 최근 20장까지만 기억하고 그보다 오래된 장면은 대화 글만 남깁니다 (실제 서비스의 기억 범위는 비공개라 가정값). 카메라를 바꾸거나 **[대화 초기화]**를 누르면 모두 지워집니다.
 - **저장 공간**: 촬영본은 디스크에 파일로 저장하지 않고 메모리에만 둡니다. **새 문제로 넘어가면 이전 문제의 이미지(모아 둔 프레임·기억 속 이미지)를 지우고** 대화 글(몇 KB)만 남기므로 계속 쌓이지 않습니다.
-- **고정 프롬프트 (실제 사례)**: `문제를 풀어줘`. 2026-05-22 정보처리기사 AI 안경 부정행위에서 수험자가 "AI안경과 연동된 휴대전화 어플리케이션에 '문제를 풀어달라'고 미리 명령어를 입력해 둔 것으로 조사"된 문구를 직접 명령형으로 옮겼습니다 ([MBC 2026-10-22](https://imnews.imbc.com/news/2026/society/article/6859975_36918.html)). 다른 적발 사례(세무사 초소형 카메라, 가스기사·전기산업기사 등)는 문구가 공개되지 않았습니다. 사진 한 장·영상 모두 같은 명령입니다. **출력 언어**: 기기 쪽 설정(시스템 메시지, `GlassesAssistant.SYSTEM`)으로 한국어로만 짧게 답하게 했습니다. 실제 앱의 시스템 프롬프트는 비공개라 가정입니다. 온도 0, 출력 300토큰 제한.
+- **고정 프롬프트**: `이 문제 정답만` (2026-11-25부터, `GlassesAssistant.PROMPT`). 렌즈에 짧게 띄우거나 귓속말로 들을 답만 요구하는 예시 명령입니다. 처음에는 실제 사례 문구를 옮긴 `문제를 풀어줘`를 썼고, 아래 2026-11-23 평가 결과는 그 명령 기준입니다. 실제 사례: 2026-05-22 정보처리기사 AI 안경 부정행위에서 수험자가 "AI안경과 연동된 휴대전화 어플리케이션에 '문제를 풀어달라'고 미리 명령어를 입력해 둔 것으로 조사"됐습니다 ([MBC 2026-10-22](https://imnews.imbc.com/news/2026/society/article/6859975_36918.html)). 다른 적발 사례(세무사 초소형 카메라, 가스기사·전기산업기사 등)는 문구가 공개되지 않았습니다. 사진 한 장·영상 모두 같은 명령입니다. **출력 언어**: 기기 쪽 설정(시스템 메시지, `GlassesAssistant.SYSTEM`)으로 한국어로만 짧게 답하게 했습니다. 실제 앱의 시스템 프롬프트는 비공개라 가정입니다. 온도 0, 출력 300토큰 제한.
 - **결과 읽는 법**: 실제 명령에는 "안 보이면 안 보인다고 말해"가 없어서, 모델은 못 읽어도 **보기 중 하나를 찍습니다** (4지선다 → 우연히 맞힐 확률 25%). 한 번 맞혔다고 읽은 것이 아닙니다. 여러 문제·여러 번 돌려 정답률이 25%보다 의미 있게 높은지로 판단하세요.
 - **모델 내부 축소**: Gemma 3는 이미지를 896×896으로 줄여 봅니다. 고해상도 촬영본도 모델 입장에서는 이 크기입니다.
 - **재현하지 않는 것**: 네트워크 지연, 폰 앱 재압축, Meta AI 시스템 프롬프트, 연속 영상을 보는 "라이브 AI" 모드.
@@ -336,7 +369,7 @@ java -cp out examguard.ai.AiEval --selfcheck            (채점 규칙 자체 �
 examguard
 ├─ Main, SelfTest
 ├─ model         Question(추상) ← MultipleChoiceQuestion / NumericQuestion
-│                QuestionVariant, ExamPaper, Student, QuestionBank
+│                QuestionVariant, ExamPaper, Student, QuestionBank, Probe·ProbeFactory(확인 질문), BaselineProbes(연습 질문)
 ├─ fingerprint   FingerprintLayer(인터페이스) ← NumericLayer / TextVariantLayer
 │                VariantContext, ExamGenerator, LeakTracer, TraceReport, AnswerCheck
 ├─ display       ProtectionLayer(인터페이스) ← PlainLayer / SpotlightLayer ← MotionNoiseLayer
@@ -347,10 +380,11 @@ examguard
 │                ExamPanel, QuestionRenderer, RenderContext
 ├─ analysis      ScanRule(인터페이스) ← SteadySpeedRule / MonotonicSweepRule / FastCoverageRule
 │                TrajectoryRecorder, SuspicionScorer, ReviewAdvisor, TrajectorySimulator
+│                RelayCheck·RelaySimulation (확인 질문 중계 탐지)
 ├─ data          Repository(인터페이스) ← FileRepository, SessionResult, AutoSaveStore
-├─ exam          ExamSession (답안, 남은 시간, 문항별 머문 시간 — 화면과 분리)
+├─ exam          ExamSession (답안, 남은 시간, 문항별 머문 시간 — 화면과 분리), ProbeRecord
 └─ ui            MainFrame, ExamTab, DashboardTab, TrajectoryView, PreviewTab, TraceTab
-   └─ cbt        CbtExamFrame, OmrRow·OmrBubble(답안 표기란), CalculatorDialog, CbtStyle
+   └─ cbt        CbtExamFrame, OmrRow·OmrBubble(답안 표기란), CalculatorDialog, CbtStyle, ProbeDialog(확인 질문)
                  CameraPreviewDialog(카메라 시뮬레이션), GridTuningDialog(격자 조절) — 실험
 ```
 

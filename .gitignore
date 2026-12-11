@@ -1,7 +1,11 @@
 out/
-data/
+/data/
 *.class
 .idea/
 *.iml
 .vscode/
 .env.local
+dist/
+
+# 시험 영상은 용량 때문에 저장소에 넣지 않음 (sample-videos/CREDITS.md 참고)
+sample-videos/*.mp4
