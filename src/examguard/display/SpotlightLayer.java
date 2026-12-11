@@ -22,7 +22,7 @@ public class SpotlightLayer implements ProtectionLayer {
 
     /**
      * 템플릿 메서드: ① 배경(드러나지 않은 부분) → ② 드러낼 모양 → ③ 그 안을 그림 → ④ 테두리.
-     * 하위 클래스는 필요한 단계만 바꾼다 (배경: ZeroInfoSpotlightLayer, 모양: LineRulerLayer, 안쪽: MotionNoiseLayer 등).
+     * 하위 클래스는 필요한 단계만 바꾼다 (배경: ZeroInfoSpotlightLayer, 모양: LineRulerLayer).
      */
     @Override
     public void paint(Graphics2D g, RenderContext ctx) {
@@ -46,6 +46,12 @@ public class SpotlightLayer implements ProtectionLayer {
         g.drawImage(ctx.getBlurred(), 0, 0, null);
     }
 
+    /** 워터마크 제외용: 지금 드러난 영역 (초점이 없으면 null) */
+    @Override
+    public Shape revealedRegion(RenderContext ctx) {
+        return ctx.getFocus() == null ? null : revealShape(ctx);
+    }
+
     /** 드러낼 영역의 모양. 기본은 마우스 주변 원 */
     protected Shape revealShape(RenderContext ctx) {
         Point f = ctx.getFocus();
@@ -53,7 +59,7 @@ public class SpotlightLayer implements ProtectionLayer {
         return new Ellipse2D.Double(f.x - r, f.y - r, 2.0 * r, 2.0 * r);
     }
 
-    /** 원 안을 어떻게 보여줄지. 하위 클래스가 바꿀 수 있다 (MotionNoiseLayer). */
+    /** 원 안을 어떻게 보여줄지. 하위 클래스가 바꿀 수 있다 (ZeroInfoSpotlightLayer). */
     protected void drawRevealed(Graphics2D g, RenderContext ctx, Rectangle area) {
         g.drawImage(ctx.getSharp(), 0, 0, null);
     }

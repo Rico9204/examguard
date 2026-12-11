@@ -48,7 +48,7 @@ public class ExamPanel extends JPanel {
     private int contentWidth = CONTENT_WIDTH;
     private double fontScale = 1.0;
     private boolean keyboardEnabled;
-    private volatile Cellophane viewFilter;
+    private Watermark watermark;
 
     public ExamPanel(TrajectoryRecorder recorder) {
         this.recorder = recorder;
@@ -89,6 +89,16 @@ public class ExamPanel extends JPanel {
 
     public boolean isKeyboardEnabled() {
         return keyboardEnabled;
+    }
+
+    /**
+     * 유출 추적용 워터마크 줄을 정한다 (예: "수험번호 20260001", "examguard 모의 CBT").
+     * 마지막에 AI 안내 줄이 자동으로 붙는다. 인자가 없거나 모두 비면 끈다.
+     */
+    public void setWatermark(String... infoLines) {
+        Watermark w = new Watermark(infoLines);
+        this.watermark = w.isEmpty() ? null : w;
+        repaint();
     }
 
     private void trackScroll() {
@@ -268,24 +278,10 @@ public class ExamPanel extends JPanel {
         if (sharp == null) return;
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        Cellophane filter = viewFilter;
-        if (filter == null) {
-            layer.paint(g2, new RenderContext(sharp, blurred, focus, radius, frame));
-        } else {
-            // 셀로판 안경 시뮬레이션: 그린 화면을 셀로판에 통과시켜 보여 준다 (카메라 시뮬레이션은 원래 화면을 찍음)
-            BufferedImage img = snapshot(focus, frame);
-            int[] px = img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
-            for (int i = 0; i < px.length; i++) px[i] = filter.pass(px[i]);
-            img.setRGB(0, 0, img.getWidth(), img.getHeight(), px, 0, img.getWidth());
-            g2.drawImage(img, 0, 0, null);
-        }
+        RenderContext ctx = new RenderContext(sharp, blurred, focus, radius, frame);
+        layer.paint(g2, ctx);
+        if (watermark != null) watermark.paint(g2, getWidth(), getHeight(), layer.revealedRegion(ctx));
         g2.dispose();
-    }
-
-    /** 셀로판 안경을 끼고 본 화면으로 그린다 (null이면 끔). 실험용 시뮬레이션 */
-    public void setViewFilter(Cellophane filter) {
-        this.viewFilter = filter;
-        repaint();
     }
 
     /** 화면에 띄우지 않고 특정 위치·프레임의 모습을 이미지로 얻는다 (보고서용 캡처, 자체 테스트용) */
@@ -294,7 +290,9 @@ public class ExamPanel extends JPanel {
         BufferedImage img = new BufferedImage(sharp.getWidth(), sharp.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D g2 = img.createGraphics();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        layer.paint(g2, new RenderContext(sharp, blurred, at, radius, atFrame));
+        RenderContext ctx = new RenderContext(sharp, blurred, at, radius, atFrame);
+        layer.paint(g2, ctx);
+        if (watermark != null) watermark.paint(g2, img.getWidth(), img.getHeight(), layer.revealedRegion(ctx));
         g2.dispose();
         return img;
     }

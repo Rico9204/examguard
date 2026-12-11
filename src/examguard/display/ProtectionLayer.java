@@ -1,6 +1,7 @@
 package examguard.display;
 
 import java.awt.Graphics2D;
+import java.awt.Shape;
 import java.awt.image.BufferedImage;
 
 /**
@@ -21,6 +22,9 @@ public interface ProtectionLayer {
     /** 새 문제 이미지가 준비될 때 한 번 호출된다 (미리 계산할 것이 있으면 여기서) */
     default void prepare(BufferedImage sharp) {}
 
-    /** 시험 창을 열 때 수험자 식별 문자열을 알려 준다 (워터마크를 그리는 레이어만 사용) */
-    default void setWatermark(String text) {}
+    /**
+     * 지금 수험자에게 "보여지는 영역"의 모양 (스포트라이트 원·줄 등). 없으면 null.
+     * ExamPanel이 이 영역에는 워터마크를 찍지 않아 문제 풀이를 방해하지 않게 한다.
+     */
+    default Shape revealedRegion(RenderContext ctx) { return null; }
 }

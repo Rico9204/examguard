@@ -1,15 +1,9 @@
 package examguard.ui.cbt;
 
 import examguard.analysis.TrajectoryRecorder;
-import examguard.display.AntiOcrWatermarkLayer;
-import examguard.display.CameraModel;
-import examguard.display.Cellophane;
-import examguard.display.ColorKeyLayer;
 import examguard.display.ExamPanel;
 import examguard.display.LineRulerLayer;
-import examguard.display.SpotlightLayer;
 import examguard.display.ZeroInfoSpotlightLayer;
-import examguard.display.TemporalMaskLayer;
 import examguard.display.ProtectionLayer;
 import examguard.exam.ExamSession;
 import examguard.model.QuestionVariant;
@@ -93,8 +87,6 @@ public class CbtExamFrame extends JFrame {
     private final Timer clock;
     private JScrollPane omrScroll;
     private CalculatorDialog calculator;
-    private CameraPreviewDialog cameraPreview;
-    private GridTuningDialog gridTuning;
     private int current;
     private boolean warned;
     private boolean finished;
@@ -116,8 +108,9 @@ public class CbtExamFrame extends JFrame {
         this.autosaver = autosaver;
 
         examPanel = new ExamPanel(recorder);
-        // 이름·학번 대신 식별 코드만 (화면 촬영본에 개인정보가 남지 않게, 코드→학생은 유출 추적으로 역조회)
-        layer.setWatermark("ID " + session.getPaper().getCodeString());
+        // 유출 추적: 수험번호 대신 불투명 코드를 화면에 대각선 워터마크(3줄)로 찍는다 (보여지는 원/줄 영역은 제외).
+        // 촬영본에 수험번호가 그대로 남지 않게 하고, 관리자는 명단을 같은 방식으로 해시해 코드→응시자를 역조회한다.
+        examPanel.setWatermark("ID " + examineeCode(session.getPaper().getStudent().getStudentNo()), "examguard CBT");
         examPanel.setLayer(layer);
         examPanel.setRadius(radius);
         examPanel.setKeyboardEnabled(session.isKeyboardMode());
@@ -285,8 +278,6 @@ public class CbtExamFrame extends JFrame {
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         right.setOpaque(false);
-        right.add(glassesSelector());
-        right.add(cameraSelector());
         right.add(Box.createHorizontalStrut(12));
         JPanel timeBox = new JPanel();
         timeBox.setOpaque(false);
@@ -302,66 +293,25 @@ public class CbtExamFrame extends JFrame {
         return header;
     }
 
-    /** 실험 도구: 셀로판 안경을 썼다고 가정한 화면으로 문제를 보여 준다 (카메라 시뮬레이션은 원래 화면을 찍음) */
-    private JComponent glassesSelector() {
-        JPanel box = new JPanel();
-        box.setOpaque(false);
-        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        JLabel title = CbtStyle.label("셀로판 안경 시뮬레이션 (실험)", Font.PLAIN, 13, new Color(210, 222, 240));
-        title.setAlignmentX(Component.RIGHT_ALIGNMENT);
-        List<Object> items = new ArrayList<>();
-        items.add("안경 없음");
-        for (Cellophane c : Cellophane.values()) items.add(c);
-        JComboBox<Object> combo = new JComboBox<>(items.toArray());
-        combo.setFont(CbtStyle.font(Font.PLAIN, 13));
-        combo.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-        combo.setAlignmentX(Component.RIGHT_ALIGNMENT);
-        combo.addActionListener(e -> {
-            Object sel = combo.getSelectedItem();
-            examPanel.setViewFilter(sel instanceof Cellophane ? (Cellophane) sel : null);
-        });
-        box.add(title);
-        box.add(combo);
-        return box;
-    }
-
-    /** 실험 도구: 촬영 기기를 고르면 그 기기에 찍히는 모습을 별도 창으로 보여 준다 */
-    private JComponent cameraSelector() {
-        JPanel box = new JPanel();
-        box.setOpaque(false);
-        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        JLabel title = CbtStyle.label("카메라 시뮬레이션 (실험)", Font.PLAIN, 13, new Color(210, 222, 240));
-        title.setAlignmentX(Component.RIGHT_ALIGNMENT);
-        Object off = "끄기";
-        List<Object> items = new ArrayList<>();
-        items.add(off);
-        items.addAll(CameraModel.PRESETS);
-        JComboBox<Object> combo = new JComboBox<>(items.toArray());
-        combo.setFont(CbtStyle.font(Font.PLAIN, 13));
-        combo.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-        combo.setAlignmentX(Component.RIGHT_ALIGNMENT);
-        combo.addActionListener(e -> {
-            Object sel = combo.getSelectedItem();
-            if (sel instanceof CameraModel) {
-                if (cameraPreview == null) cameraPreview = new CameraPreviewDialog(this, examPanel, () -> combo.setSelectedItem(off));
-                cameraPreview.show((CameraModel) sel);
-            } else if (cameraPreview != null) {
-                cameraPreview.stop();
-            }
-        });
-        box.add(title);
-        box.add(combo);
-        return box;
-    }
-
+    /**
+     * 1줄: 글자 크기 · 보호 방식 · 깜빡임 끄기 · 남은 문제 수.
+     * 2줄(실험 설정이 있는 보호 방식만): 서브프레임 · 노이즈 크기 · 글자 부근 차분. [실험 설정] 버튼으로 접고 편다.
+     * 두 줄 모두 폭이 모자라면 다음 줄로 넘어간다 (WrapLayout).
+     */
     private JComponent toolbar() {
-        JPanel bar = new JPanel(new BorderLayout());
+        JPanel bar = new JPanel(new BorderLayout(10, 0));
         bar.setBackground(CbtStyle.PANEL);
         bar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, CbtStyle.LINE), BorderFactory.createEmptyBorder(6, 14, 6, 14)));
+                BorderFactory.createMatteBorder(0, 0, 1, 0, CbtStyle.LINE), BorderFactory.createEmptyBorder(4, 8, 4, 14)));
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel left = new JPanel();
+        WrapLayout.install(left, FlowLayout.LEFT, 6, 2);
         left.setOpaque(false);
+        JPanel settings = new JPanel(); // 2줄: 실험 설정 (해당 보호 방식일 때만 채워짐)
+        WrapLayout.install(settings, FlowLayout.LEFT, 18, 2);
+        settings.setBackground(CbtStyle.BACKGROUND);
+        settings.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, CbtStyle.LINE), BorderFactory.createEmptyBorder(2, 8, 2, 14)));
         left.add(CbtStyle.label("글자 크기", Font.BOLD, 14, CbtStyle.INK));
         ButtonGroup group = new ButtonGroup();
         String[] names = {"100%", "130%", "160%"};
@@ -377,59 +327,18 @@ public class CbtExamFrame extends JFrame {
         }
         left.add(Box.createHorizontalStrut(18));
         left.add(CbtStyle.label("보호 방식: " + layer.getName(), Font.PLAIN, 13, CbtStyle.MUTED));
-        if (layer instanceof AntiOcrWatermarkLayer) { // 실험: 격자 간격·대비·색 조절
-            JButton tune = new JButton("격자 조절…");
-            tune.setFont(CbtStyle.font(Font.PLAIN, 13));
-            tune.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-            tune.addActionListener(e -> {
-                if (gridTuning == null) gridTuning = new GridTuningDialog(this, (AntiOcrWatermarkLayer) layer, examPanel);
-                gridTuning.setVisible(true);
-            });
-            left.add(tune);
-        }
-        if (layer.getClass() == SpotlightLayer.class || layer instanceof ZeroInfoSpotlightLayer) {
-            // 부분 표시 3가지를 시험 중에 바꿔 가며 비교 (흐린 원 / 정보 없는 원 / 줄 단위)
+        if (layer instanceof ZeroInfoSpotlightLayer) {
+            // 부분 표시 2가지를 시험 중에 바꿔 가며 비교 (정보 없는 원 / 줄 단위)
             ProtectionLayer[] modes = {
-                    layer.getClass() == SpotlightLayer.class ? layer : new SpotlightLayer(),
                     layer.getClass() == ZeroInfoSpotlightLayer.class ? layer : new ZeroInfoSpotlightLayer(),
                     layer instanceof LineRulerLayer ? layer : new LineRulerLayer()};
-            String[] modeNames = {"흐린 원", "정보 없는 원", "줄 단위"};
+            String[] modeNames = {"정보 없는 원", "줄 단위"};
             JComboBox<String> compare = new JComboBox<>(modeNames);
             for (int i = 0; i < modes.length; i++) if (modes[i] == layer) compare.setSelectedIndex(i);
             compare.setFont(CbtStyle.font(Font.PLAIN, 13));
             compare.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
             compare.addActionListener(e -> examPanel.setLayer(modes[compare.getSelectedIndex()]));
-            left.add(CbtStyle.label("표시 비교", Font.PLAIN, 13, CbtStyle.MUTED));
-            left.add(compare);
-        }
-        if (layer instanceof ColorKeyLayer) { // 실험: 이 시험의 지정 셀로판 색 (실제로는 감독관이 안경을 배포)
-            left.add(CbtStyle.label("· 지정 안경: " + ((ColorKeyLayer) layer).getKey()
-                    + " (우측 상단에서 안경 시뮬레이션)", Font.BOLD, 13, CbtStyle.INK));
-        }
-        if (layer instanceof TemporalMaskLayer) { // 실험: 한 주기 서브프레임 장수 (2/3/5)
-            TemporalMaskLayer mask = (TemporalMaskLayer) layer;
-            Integer[] choices = new Integer[TemporalMaskLayer.SUBFRAME_CHOICES.length];
-            for (int i = 0; i < choices.length; i++) choices[i] = TemporalMaskLayer.SUBFRAME_CHOICES[i];
-            JComboBox<Integer> count = new JComboBox<>(choices);
-            count.setSelectedItem(mask.getSubframes());
-            count.setFont(CbtStyle.font(Font.PLAIN, 13));
-            count.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-            count.addActionListener(e -> {
-                int n = (Integer) count.getSelectedItem();
-                if (n == mask.getSubframes()) return;
-                if (n > 2 && JOptionPane.showConfirmDialog(this, String.format(
-                        "%d장 모드는 60Hz 화면에서 약 %dHz로 깜빡입니다. 장수가 많을수록 느려져 노이즈가 더 끓듯이 보입니다.%n"
-                        + "광과민성 발작 위험이 큰 주파수대(약 15~25Hz)에 가깝거나 그 안입니다.%n"
-                        + "빛 자극에 민감한 분은 사용하지 마세요. 계속할까요?", n, 60 / n),
-                        "주의: 느린 깜빡임", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
-                        != JOptionPane.YES_OPTION) {
-                    count.setSelectedItem(mask.getSubframes());
-                    return;
-                }
-                mask.setSubframes(n);
-            });
-            left.add(CbtStyle.label("서브프레임", Font.PLAIN, 13, CbtStyle.MUTED));
-            left.add(count);
+            left.add(group("표시 비교", compare, null)); // 이름과 상자를 묶어 줄이 바뀌어도 함께 움직이게
         }
         if (layer.isAnimated()) { // 깜빡이는 화면의 탈출구 (광과민성·피로)
             JButton off = CbtStyle.button("깜빡임 끄기 (F2)", Color.WHITE, CbtStyle.INK);
@@ -441,18 +350,45 @@ public class CbtExamFrame extends JFrame {
                 @Override public void actionPerformed(java.awt.event.ActionEvent e) { turnOffFlicker(); }
             });
         }
-        bar.add(left, BorderLayout.WEST);
+        if (settings.getComponentCount() > 0) { // 실험 설정 접기·펴기
+            JToggleButton toggle = new JToggleButton("실험 설정 ▲", true);
+            toggle.setFont(CbtStyle.font(Font.PLAIN, 13));
+            toggle.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
+            toggle.addActionListener(e -> {
+                settings.setVisible(toggle.isSelected());
+                toggle.setText(toggle.isSelected() ? "실험 설정 ▲" : "실험 설정 ▼");
+                settings.getParent().revalidate();
+            });
+            left.add(toggle);
+        }
+        bar.add(left, BorderLayout.CENTER);
 
-        JPanel middle = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 4));
-        middle.setOpaque(false);
-        middle.add(warningLabel);
-        bar.add(middle, BorderLayout.CENTER);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 4));
+        // 오른쪽: 5분 전 경고 · 푼/안 푼 문제 수 (왼쪽이 길어져도 밀려나지 않게 고정)
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 4));
         right.setOpaque(false);
+        right.add(warningLabel);
         right.add(countLabel);
         bar.add(right, BorderLayout.EAST);
-        return bar;
+
+        JPanel rows = new JPanel();
+        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
+        rows.add(bar);
+        if (settings.getComponentCount() > 0) rows.add(settings);
+        return rows;
+    }
+
+    /** 실험 설정 한 칸: "이름 [조절기] 값"을 붙여서 줄이 바뀌어도 함께 움직이게 */
+    private static JPanel group(String name, JComponent control, JLabel value) {
+        JPanel g = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        g.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0)); // 앞 요소와 떨어뜨려 한 묶음으로 보이게
+        g.setOpaque(false);
+        g.add(CbtStyle.label(name, Font.PLAIN, 13, CbtStyle.MUTED));
+        g.add(control);
+        if (value != null) {
+            value.setPreferredSize(new Dimension(42, value.getPreferredSize().height)); // 값 글자 수가 바뀌어도 폭 고정
+            g.add(value);
+        }
+        return g;
     }
 
     private JComponent omrPanel() {
@@ -556,7 +492,6 @@ public class CbtExamFrame extends JFrame {
         if (flickerOff || !examPanel.getLayer().isAnimated()) return;
         flickerOff = true;
         ZeroInfoSpotlightLayer calm = new ZeroInfoSpotlightLayer();
-        calm.setWatermark("ID " + session.getPaper().getCodeString());
         examPanel.setLayer(calm);
         String at = java.time.LocalTime.now().withNano(0).toString();
         session.addSupervisorNote(at + " 깜빡임 끄기(F2) 사용 — 이후 정지 화면. 이 시각 이후 촬영 여부 확인");
@@ -595,6 +530,24 @@ public class CbtExamFrame extends JFrame {
         prevButton.setEnabled(index > 0);
         nextButton.setEnabled(index < n - 1);
         onQuestionChanged.accept(index);
+    }
+
+    /**
+     * 수험번호를 그대로 노출하지 않도록 짧은 불투명 코드로 바꾼다 (헷갈리는 I·O 제외 6자리).
+     * 관리자는 응시 명단을 같은 방식으로 해시해 코드→응시자를 역조회한다.
+     * (실제 운영에서는 비밀 솔트를 더해 임의 추측을 막는다.)
+     */
+    private static String examineeCode(String studentNo) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(studentNo.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String abc = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // I, O 제외
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 6; i++) sb.append(abc.charAt((h[i] & 0xFF) % abc.length()));
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return studentNo;
+        }
     }
 
     private void updateCounts() {
@@ -674,7 +627,6 @@ public class CbtExamFrame extends JFrame {
         autosaveTimer.stop();
         session.stopTiming();
         if (calculator != null) calculator.dispose();
-        if (cameraPreview != null) cameraPreview.dispose();
         for (OmrRow r : rows) r.setInputEnabled(false);
         examPanel.clear();
         onSubmit.accept(session);
@@ -699,7 +651,6 @@ public class CbtExamFrame extends JFrame {
         if (session.isStarted()) autosaver.accept(session); // 중단해도 이어서 응시할 수 있게 마지막 상태 저장
         examPanel.clear();
         if (calculator != null) calculator.dispose();
-        if (cameraPreview != null) cameraPreview.dispose();
         onAbort.run();
         dispose();
     }
