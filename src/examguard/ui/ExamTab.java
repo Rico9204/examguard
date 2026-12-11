@@ -5,22 +5,19 @@ import examguard.analysis.Sample;
 import examguard.analysis.SuspicionReport;
 import examguard.analysis.SuspicionScorer;
 import examguard.analysis.TrajectoryRecorder;
+import examguard.bridge.ExamSignal;
+import examguard.bridge.NullSink;
+import examguard.bridge.SuspicionSink;
 import examguard.data.AutoSaveStore;
 import examguard.data.Repository;
 import examguard.data.SessionResult;
-import examguard.display.AntiOcrWatermarkLayer;
-import examguard.display.ColorKeyLayer;
 import examguard.display.LineRulerLayer;
 import examguard.display.ZeroInfoSpotlightLayer;
-import examguard.display.MotionNoiseLayer;
-import examguard.display.TemporalMaskLayer;
 import examguard.display.PlainLayer;
 import examguard.display.ProtectionLayer;
-import examguard.display.SpotlightLayer;
 import examguard.exam.ExamSession;
 import examguard.fingerprint.AnswerCheck;
 import examguard.fingerprint.ExamGenerator;
-import examguard.fingerprint.LeakTracer;
 import examguard.model.ExamPaper;
 import examguard.model.Student;
 import examguard.ui.cbt.CbtExamFrame;
@@ -36,6 +33,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
 import javax.swing.SwingConstants;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -53,13 +51,20 @@ import java.util.List;
  */
 public class ExamTab extends JPanel {
     private static final int EXAM_SECONDS = 15 * 60;
+    /** 감독 서버로 응시 중 신호를 보내는 주기 (1분 창) */
+    private static final int SIGNAL_INTERVAL_MS = 60_000;
 
     private final ExamGenerator generator;
-    private final LeakTracer tracer;
+    /** 베끼기 탐지(AnswerCheck)용 명단 전체 시험지 — 같은 시드라 다시 만들어도 동일하다 */
+    private final List<ExamPaper> allPapers;
     private final TrajectoryRecorder recorder;
     private final SuspicionScorer scorer;
     private final Repository repository;
     private final DashboardTab dashboard;
+    /** 감독 서버 연동 출구. 기본 NullSink = 단독 실행 */
+    private final SuspicionSink sink;
+    private final Timer signalTimer = new Timer(SIGNAL_INTERVAL_MS, e -> emitWindow());
+    private ExamSession current;
 
     private final JComboBox<Student> studentBox;
     private final JComboBox<ProtectionLayer> layerBox;
@@ -72,10 +77,18 @@ public class ExamTab extends JPanel {
     private ProtectionLayer lastLayer;
     private CbtExamFrame examFrame;
 
-    public ExamTab(List<Student> roster, ExamGenerator generator, LeakTracer tracer, TrajectoryRecorder recorder,
+    public ExamTab(List<Student> roster, ExamGenerator generator, TrajectoryRecorder recorder,
                    SuspicionScorer scorer, Repository repository, DashboardTab dashboard) {
+        this(roster, generator, recorder, scorer, repository, dashboard, NullSink.INSTANCE);
+    }
+
+    public ExamTab(List<Student> roster, ExamGenerator generator, TrajectoryRecorder recorder,
+                   SuspicionScorer scorer, Repository repository, DashboardTab dashboard, SuspicionSink sink) {
         this.generator = generator;
-        this.tracer = tracer;
+        this.sink = sink;
+        List<ExamPaper> papers = new java.util.ArrayList<>();
+        for (Student s : roster) papers.add(generator.generate(s));
+        this.allPapers = papers;
         this.recorder = recorder;
         this.scorer = scorer;
         this.repository = repository;
@@ -85,10 +98,8 @@ public class ExamTab extends JPanel {
         setBorder(new EmptyBorder(10, 10, 10, 10));
 
         studentBox = new JComboBox<>(roster.toArray(new Student[0]));
-        layerBox = new JComboBox<>(new ProtectionLayer[]{new SpotlightLayer(), new ZeroInfoSpotlightLayer(),
-                new LineRulerLayer(), new MotionNoiseLayer(),
-                new TemporalMaskLayer(), new AntiOcrWatermarkLayer(),
-                new ColorKeyLayer(generator.examSeed("color-key")), new PlainLayer()});
+        layerBox = new JComboBox<>(new ProtectionLayer[]{new ZeroInfoSpotlightLayer(),
+                new LineRulerLayer(), new PlainLayer()});
         layerBox.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index,
@@ -186,6 +197,8 @@ public class ExamTab extends JPanel {
         examFrame = new CbtExamFrame(session, lastLayer, radiusSlider.getValue(), recorder,
                 dashboard::setCurrentQuestion, this::finish, this::aborted, this::autosave);
         examFrame.setVisible(true);
+        current = session;
+        signalTimer.restart();
         setControlsEnabled(false);
         status.setText("응시 중: " + student + (session.isKeyboardMode() ? "  [편의 제공 모드]" : "") + "  (CBT 시험 창)");
     }
@@ -196,7 +209,7 @@ public class ExamTab extends JPanel {
         List<Sample> samples = recorder.snapshot();
         SuspicionReport report = scorer.evaluate(samples, recorder.getAreaWidth(), recorder.getAreaHeight());
         int score = paper.grade(session.getAnswers());
-        List<String> foreign = AnswerCheck.findForeignAnswers(paper, session.getAnswers(), tracer.getPapers());
+        List<String> foreign = AnswerCheck.findForeignAnswers(paper, session.getAnswers(), allPapers);
         long[] times = session.getTimeSpentMs();
         List<String> flags = new java.util.ArrayList<>(ReviewAdvisor.advise(paper, session.getAnswers(), times, report,
                 foreign, session.isKeyboardMode()));
@@ -212,6 +225,8 @@ public class ExamTab extends JPanel {
             savedTo = "저장 실패: " + ex.getMessage();
         }
         dashboard.showResult(result, savedTo);
+        stopSignals();
+        sink.emit(ExamSignal.submitted(seatOf(session), elapsedMinute(session), result));
         examFrame = null;
         setControlsEnabled(true);
         status.setText("제출 완료: " + paper.getStudent() + "  ·  결과는 감독 대시보드(②)에서 확인");
@@ -226,10 +241,34 @@ public class ExamTab extends JPanel {
     }
 
     private void aborted() {
+        stopSignals();
         dashboard.sessionAborted();
         examFrame = null;
         setControlsEnabled(true);
         status.setText("시험이 중단되었습니다 (답안 미제출, 임시 저장됨 — 같은 수험자로 다시 열면 이어서 응시).");
+    }
+
+    /** 1분마다: 지금까지의 궤적 점수를 감독 서버로 보낸다 (판정 아님, 신호만) */
+    private void emitWindow() {
+        ExamSession session = current;
+        if (session == null || !session.isStarted()) return; // 안내 화면 단계는 건너뜀
+        SuspicionReport report = scorer.evaluate(recorder.snapshot(), recorder.getAreaWidth(), recorder.getAreaHeight());
+        sink.emit(ExamSignal.window(seatOf(session), elapsedMinute(session), report, session.getSupervisorNotes()));
+    }
+
+    private void stopSignals() {
+        signalTimer.stop();
+        current = null;
+    }
+
+    /** 좌석 번호 = 응시자 번호 (합의 전 가정. 좌석↔응시번호 매핑표가 정해지면 여기만 바꾼다) */
+    private static int seatOf(ExamSession session) {
+        return session.getPaper().getStudent().getId();
+    }
+
+    /** 경과 분. 이어서 응시한 경우도 맞도록 남은 시간으로 계산한다 */
+    private static int elapsedMinute(ExamSession session) {
+        return Math.max(0, session.getDurationSeconds() - session.getRemainingSeconds()) / 60;
     }
 
     private void setControlsEnabled(boolean enabled) {

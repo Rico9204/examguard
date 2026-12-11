@@ -1,9 +1,9 @@
 package examguard.fingerprint;
 
 /**
- * 시험지에 학생별 표시를 넣는 층.
- * 새 추적 방식(배치 변형, 시각 워터마크 등)은 이 인터페이스를 구현해 추가하면 되고,
- * ExamGenerator 코드는 고칠 필요가 없다.
+ * 시험지 템플릿 문장에 학생별 변형을 넣는 층 (현재는 NumericLayer: 숫자 개인화).
+ * 새 템플릿 변형을 이 인터페이스로 추가하면 ExamGenerator는 고칠 필요가 없다 (다형성).
+ * (화면 워터마크는 템플릿이 아니라 렌더링이라 여기가 아니라 display.Watermark가 맡는다.)
  */
 public interface FingerprintLayer {
     String getName();

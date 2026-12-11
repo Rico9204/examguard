@@ -13,24 +13,25 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
-import java.util.regex.Matcher;
 
 /**
  * 문제 은행 + 비밀키 + 학생 → 학생별 개인화 시험지.
  * 같은 학생이면 언제 만들어도 같은 시험지가 나온다(시드가 학번과 비밀키로 정해짐).
- * 그래서 시험지를 따로 저장하지 않아도 나중에 다시 만들어 유출본과 대조할 수 있다.
+ * 숫자만 학생마다 바꿔 옆 사람과 정답이 달라지게 한다(베끼기 탐지의 근거).
+ * 유출 추적은 화면 전체에 찍는 워터마크(응시번호)가 맡는다.
  */
 public class ExamGenerator {
-    /** 학생 번호에 쓰는 비트 수의 최소·최대 (6비트 = 63명, 10비트 = 1023명) */
-    private static final int MIN_ID_BITS = 6;
-    private static final int MAX_ID_BITS = 10;
     private static final int MAX_RETRIES = 200;
 
     private final QuestionBank bank;
     private final String secretKey;
     private final List<FingerprintLayer> layers;
+    /** 영역(category)별로 출제할 문항 수. 0이면 은행의 모든 문제를 낸다. */
+    private int perCategory = 0;
 
     public ExamGenerator(QuestionBank bank, String secretKey, List<FingerprintLayer> layers) {
         this.bank = bank;
@@ -38,17 +39,49 @@ public class ExamGenerator {
         this.layers = Collections.unmodifiableList(new ArrayList<>(layers));
     }
 
-    /** 숫자 변형을 먼저 적용한 뒤 문장 변형을 적용한다. */
     public static ExamGenerator createDefault(QuestionBank bank, String secretKey) {
-        return new ExamGenerator(bank, secretKey,
-                Arrays.<FingerprintLayer>asList(new NumericLayer(), new TextVariantLayer()));
+        return new ExamGenerator(bank, secretKey, Arrays.<FingerprintLayer>asList(new NumericLayer()));
+    }
+
+    /**
+     * 영역별 균등 추출: 과목/영역(category)마다 n문항씩만 출제한다 (0이면 전부).
+     * 난이도는 영역·배점으로 맞추므로, 등급별 추출이 아니라 영역별 균등 추출을 쓴다.
+     */
+    public ExamGenerator withQuestionsPerCategory(int n) {
+        this.perCategory = Math.max(0, n);
+        return this;
+    }
+
+    public int getQuestionsPerCategory() {
+        return perCategory;
+    }
+
+    /**
+     * 이번 시험에 낼 문항 목록. perCategory가 0이면 은행 전체, 아니면 영역마다 perCategory개씩 고른다.
+     * 어느 문항을 고를지는 비밀키로만 정해지므로(학생과 무관) 모든 학생이 같은 문항을 받아 난이도가 같고,
+     * 숫자 개인화는 그 위에 따로 적용된다.
+     */
+    public List<Question> selectedQuestions() {
+        if (perCategory <= 0) {
+            return bank.getQuestions();
+        }
+        Map<String, List<Question>> byCategory = new LinkedHashMap<>();
+        for (Question q : bank.getQuestions()) {
+            byCategory.computeIfAbsent(q.getCategory(), k -> new ArrayList<>()).add(q);
+        }
+        List<Question> selected = new ArrayList<>();
+        for (Map.Entry<String, List<Question>> e : byCategory.entrySet()) {
+            List<Question> pool = new ArrayList<>(e.getValue());
+            Collections.shuffle(pool, new Random(hash("select", e.getKey())));
+            selected.addAll(pool.subList(0, Math.min(perCategory, pool.size())));
+        }
+        return selected;
     }
 
     public ExamPaper generate(Student student) {
-        int[] code = codeFor(student);
-        VariantContext ctx = new VariantContext(student, new Random(seedFor(student)), code);
+        VariantContext ctx = new VariantContext(student, new Random(seedFor(student)));
         List<QuestionVariant> variants = new ArrayList<>();
-        List<Question> questions = bank.getQuestions();
+        List<Question> questions = selectedQuestions();
         for (int i = 0; i < questions.size(); i++) {
             Question q = questions.get(i);
             ctx.beginQuestion(i);
@@ -68,63 +101,7 @@ public class ExamGenerator {
             }
             variants.add(q.createVariant(text, ctx));
         }
-        return new ExamPaper(student, variants, code, ctx.getChoicePoints(), ctx.getNumberMarks());
-    }
-
-    /** 이 문제 은행으로 구분할 수 있는 최대 학생 번호 */
-    public int getMaxStudentId() {
-        return (1 << idBits()) - 1;
-    }
-
-    private int idBits() {
-        return Math.max(MIN_ID_BITS, Math.min(MAX_ID_BITS, (countChoicePoints() - 1) / 2));
-    }
-
-    /**
-     * 선택 지점 수만큼의 식별 코드.
-     *   [학생 번호 n비트][같은 n비트 반복 — 일부만 유출돼도 읽도록][패리티 1비트][나머지: 학번·비밀키 해시]
-     * 선택 지점이 많을수록 n이 커진다 (선택 지점 15곳이면 7비트 = 127명).
-     * 마지막으로 시험마다 비밀키로 정해지는 마스크와 XOR한다. 마스크는 모든 학생에게 같아서
-     * 학생끼리 코드가 겹치지 않는 성질은 그대로이고, 비밀키를 모르면 코드에서 학생 번호를 알아낼 수 없다.
-     */
-    public int[] codeFor(Student student) {
-        int n = idBits();
-        int id = student.getId();
-        if (id > getMaxStudentId()) {
-            throw new IllegalArgumentException("학생 번호 " + id + "는 선택 지점 수로 구분할 수 있는 범위("
-                    + getMaxStudentId() + "명)를 넘습니다. 문제에 선택 지점을 더 넣으세요.");
-        }
-        int[] c = new int[Math.max(2 * n + 1, countChoicePoints())];
-        int ones = 0;
-        for (int i = 0; i < n; i++) {
-            c[i] = (id >> (n - 1 - i)) & 1;
-            c[n + i] = c[i];
-            ones += c[i];
-        }
-        c[2 * n] = ones % 2; // 패리티
-        long extra = hash("code", student.getStudentNo());
-        for (int i = 2 * n + 1; i < c.length; i++) {
-            c[i] = (int) ((extra >>> ((i - 2 * n - 1) % 64)) & 1);
-        }
-        long mask = hash("mask", "exam");
-        for (int i = 0; i < c.length; i++) {
-            c[i] ^= (int) ((mask >>> (i % 64)) & 1);
-        }
-        return c;
-    }
-
-    private int countChoicePoints() {
-        int count = 0;
-        for (Question q : bank.getQuestions()) {
-            Matcher m = TextVariantLayer.PATTERN.matcher(q.getTemplate());
-            while (m.find()) count++;
-        }
-        return count;
-    }
-
-    /** 시험 단위 시드 (학생과 무관). 같은 비밀키면 같은 값 → 색 열쇠처럼 시험마다 바뀌어야 하는 설정에 쓴다 */
-    public long examSeed(String purpose) {
-        return hash(purpose, "exam");
+        return new ExamPaper(student, variants, ctx.getNumberMarks());
     }
 
     private long seedFor(Student student) {
@@ -142,40 +119,15 @@ public class ExamGenerator {
         }
     }
 
-    /**
-     * 선택 지점 표현들이 서로 겹치거나, 고정 문장 안에 들어 있으면 추적이 헷갈린다.
-     * 문제 은행을 바꿀 때마다 이 검사를 돌려 경고를 확인한다.
-     */
+    /** 문제 은행 점검: 빈 템플릿이나 치환되지 않고 남은 [[...]] 표시를 경고한다. */
     public List<String> validate() {
         List<String> warnings = new ArrayList<>();
-        List<String> alts = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        List<String> literals = new ArrayList<>();
-
         for (Question q : bank.getQuestions()) {
-            Matcher m = TextVariantLayer.PATTERN.matcher(q.getTemplate());
-            while (m.find()) {
-                alts.add(normalize(m.group(1)));
-                labels.add(q.getId() + " '" + m.group(1) + "'");
-                alts.add(normalize(m.group(2)));
-                labels.add(q.getId() + " '" + m.group(2) + "'");
-            }
-            String literal = q.getTemplate()
-                    .replaceAll(TextVariantLayer.PATTERN.pattern(), "|")
-                    .replaceAll(NumericLayer.PATTERN.pattern(), "|");
-            literals.add(normalize(literal));
-        }
-        for (int i = 0; i < alts.size(); i++) {
-            for (int j = i + 1; j < alts.size(); j++) {
-                if (alts.get(i).contains(alts.get(j)) || alts.get(j).contains(alts.get(i))) {
-                    warnings.add("선택 표현이 겹칩니다: " + labels.get(i) + " / " + labels.get(j));
-                }
-            }
-            for (int k = 0; k < literals.size(); k++) {
-                if (literals.get(k).contains(alts.get(i))) {
-                    warnings.add("선택 표현이 고정 문장에도 있습니다: " + labels.get(i)
-                            + " (문제 " + (k + 1) + ")");
-                }
+            String t = q.getTemplate();
+            if (t == null || t.trim().isEmpty()) {
+                warnings.add(q.getId() + ": 빈 문제 템플릿");
+            } else if (t.contains("[[")) {
+                warnings.add(q.getId() + ": 처리되지 않은 [[...]] 표시가 남아 있습니다");
             }
         }
         return warnings;
@@ -183,9 +135,4 @@ public class ExamGenerator {
 
     public QuestionBank getBank() { return bank; }
     public List<FingerprintLayer> getLayers() { return layers; }
-
-    /** 띄어쓰기를 바꿔 옮겨 적어도 대조할 수 있도록 공백을 모두 지운다. */
-    public static String normalize(String s) {
-        return s.replaceAll("\\s+", "");
-    }
 }
