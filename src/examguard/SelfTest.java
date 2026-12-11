@@ -305,8 +305,32 @@ public class SelfTest {
 
     /** 파일에서 읽은 문제가 코드의 시연 문제와 똑같은 시험지를 만드는지, 틀린 파일을 줄 번호와 함께 잡는지 */
     static void questionFileCheck(List<Student> roster) {
-        QuestionBank.Loaded loaded = QuestionBank.loadDefault();
-        System.out.println("읽은 곳: " + loaded.source + (loaded.errors.isEmpty() ? "" : "  오류 " + loaded.errors));
+        // (1) 지금 출제되는 은행 (정보처리산업기사 형식 예시: 3과목 × 20문항, 만점 300, 90분)
+        QuestionBank.Loaded active = QuestionBank.loadDefault();
+        System.out.println("읽은 곳: " + active.source + (active.errors.isEmpty() ? "" : "  오류 " + active.errors));
+        QuestionBank ab = active.bank;
+        Map<String, Integer> perCat = new java.util.TreeMap<>();
+        for (examguard.model.Question q : ab.getQuestions()) perCat.merge(q.getCategory(), 1, Integer::sum);
+        System.out.println("문제은행: " + ab.getQuestions().size() + "문항 " + perCat
+                + ", 영역별 출제 " + ab.getQuestionsPerCategory() + "문항, 시험 " + ab.getExamMinutes() + "분, 만점 " + ab.getMaxScore());
+        ExamGenerator activeGen = ExamGenerator.createDefault(ab, "class-2026-final-secret")
+                .withQuestionsPerCategory(ab.getQuestionsPerCategory());
+        List<String> warn = activeGen.validate();
+        ExamPaper p0 = activeGen.generate(roster.get(0)), p1 = activeGen.generate(roster.get(1));
+        boolean sameItems = p0.getVariants().size() == p1.getVariants().size();
+        for (int i = 0; sameItems && i < p0.getVariants().size(); i++)
+            sameItems = p0.getVariants().get(i).getSource() == p1.getVariants().get(i).getSource();
+        boolean codeKept = false;
+        for (QuestionVariant qv : p0.getVariants()) codeKept |= qv.getText().contains("\n    ");
+        System.out.printf("시험지: %d문항 %d점, 두 학생 같은 문항 %s, 코드 줄바꿈·들여쓰기 유지 %s, 경고 %s%n",
+                p0.getVariants().size(), p0.getMaxScore(), sameItems ? "예" : "아니오", codeKept ? "예" : "아니오",
+                warn.isEmpty() ? "없음" : warn);
+
+        // (2) 시연 문제 파일(questions/시연/기본문제.txt)이 코드의 시연 문제와 같은 시험지를 만드는지
+        java.nio.file.Path demoDir = java.nio.file.Paths.get("questions", "시연");
+        if (!java.nio.file.Files.isDirectory(demoDir)) demoDir = java.nio.file.Paths.get("examguard", "questions", "시연");
+        QuestionBank.Loaded loaded = QuestionBank.load(demoDir);
+        if (!loaded.errors.isEmpty()) System.out.println("시연 문제 오류 " + loaded.errors);
         ExamGenerator fromFile = ExamGenerator.createDefault(loaded.bank, "class-2026-final-secret");
         ExamGenerator fromCode = ExamGenerator.createDefault(QuestionBank.createSample(), "class-2026-final-secret");
         int same = 0;
@@ -319,7 +343,7 @@ public class SelfTest {
             }
             if (eq) same++;
         }
-        System.out.printf("기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항·숫자·보기 순서·정답)%n", same, roster.size());
+        System.out.printf("시연/기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항·숫자·보기 순서·정답)%n", same, roster.size());
 
         Map<String, Integer> v = new HashMap<>();
         v.put("a", 23);

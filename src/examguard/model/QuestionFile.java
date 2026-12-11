@@ -47,7 +47,8 @@ import java.util.regex.Matcher;
  */
 public final class QuestionFile {
     private static final List<String> KEYS = Arrays.asList(
-            "영역", "유형", "배점", "예상시간", "문제", "정답식", "조건", "정답", "오답", "영역별 문항 수");
+            "영역", "유형", "배점", "예상시간", "문제", "정답식", "조건", "정답", "오답",
+            "영역별 문항 수", "시험 시간", "만점");
     /** 숫자 문항 검사 때 무작위로 뽑아 볼 횟수 (0으로 나누기, 만족할 수 없는 조건 찾기) */
     private static final int PROBES = 300;
 
@@ -56,6 +57,10 @@ public final class QuestionFile {
         public final List<Question> questions = new ArrayList<>();
         /** [설정]의 영역별 문항 수 (없으면 -1) */
         public int questionsPerCategory = -1;
+        /** [설정]의 시험 시간(분) (없으면 -1) */
+        public int examMinutes = -1;
+        /** [설정]의 만점 = 출제 문항 배점 합계의 기대값 (없으면 -1) */
+        public int maxScore = -1;
     }
 
     /** 문제 파일 오류 모음 */
@@ -120,6 +125,16 @@ public final class QuestionFile {
             l.set(l.size() - 1, (l.get(l.size() - 1) + " " + text).trim());
         }
 
+        /** '|' 줄: 줄바꿈과 들여쓰기를 그대로 살려 붙인다(코드). 앞 공백은 줄바꿈 때 사라지지 않게 NBSP로 바꾼다. */
+        void appendLine(String text) {
+            int indent = 0;
+            while (indent < text.length() && text.charAt(indent) == ' ') indent++;
+            String kept = " ".repeat(indent) + text.substring(indent);
+            List<String> l = values.get(lastKey);
+            String prev = l.get(l.size() - 1);
+            l.set(l.size() - 1, prev.isEmpty() ? kept : prev + "\n" + kept);
+        }
+
         String one(String key) {
             List<String> l = values.get(key);
             return l == null ? null : l.get(0);
@@ -139,6 +154,13 @@ public final class QuestionFile {
             if (n == 0 && raw.startsWith("﻿")) raw = raw.substring(1); // 메모장 UTF-8 BOM
             String line = raw.trim();
             int lineNo = n + 1;
+            if (line.startsWith("|")) { // 코드 줄: '|' 뒤 공백 하나는 구분용, 나머지 들여쓰기는 살린다
+                String code = line.substring(1);
+                if (code.startsWith(" ")) code = code.substring(1);
+                if (cur != null && cur.lastKey != null) cur.appendLine(code.replaceAll("\\s+$", ""));
+                else errors.add(at(file, lineNo, "'|' 줄은 '문제:' 같은 키 줄 다음에 와야 합니다"));
+                continue;
+            }
             if (line.isEmpty() || line.startsWith("#")) continue;
             if (line.startsWith("[") && line.endsWith("]")) {
                 cur = new Block(line.substring(1, line.length() - 1).trim(), lineNo);
@@ -174,12 +196,21 @@ public final class QuestionFile {
     }
 
     private static void settings(String file, Block b, Result result, List<String> errors) {
-        String n = b.one("영역별 문항 수");
-        if (n != null) {
-            Integer v = positiveOrZero(n);
-            if (v == null) errors.add(at(file, b.lineOf.get("영역별 문항 수"), "영역별 문항 수는 0 이상의 정수여야 합니다: " + n));
-            else result.questionsPerCategory = v;
+        result.questionsPerCategory = setting(file, b, "영역별 문항 수", 0, result.questionsPerCategory, errors);
+        result.examMinutes = setting(file, b, "시험 시간", 1, result.examMinutes, errors);
+        result.maxScore = setting(file, b, "만점", 1, result.maxScore, errors);
+    }
+
+    /** [설정]의 정수 값 하나. 없으면 기존 값 그대로, min보다 작거나 숫자가 아니면 오류. */
+    private static int setting(String file, Block b, String key, int min, int current, List<String> errors) {
+        String s = b.one(key);
+        if (s == null) return current;
+        Integer v = positiveOrZero(s);
+        if (v == null || v < min) {
+            errors.add(at(file, b.lineOf.get(key), key + "은(는) " + min + " 이상의 정수여야 합니다: " + s));
+            return current;
         }
+        return v;
     }
 
     private static void question(String file, Block b, Result result, Map<String, String> seenIds, List<String> errors) {

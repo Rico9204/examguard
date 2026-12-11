@@ -50,7 +50,7 @@ import java.util.List;
  * 시험 자체는 별도 창(CbtExamFrame)에서 진행된다. 감독관 PC와 수험자 PC가 분리된 실제 시험장을 흉내 낸 구조.
  */
 public class ExamTab extends JPanel {
-    private static final int EXAM_SECONDS = 15 * 60;
+    // 시험 시간은 문제 파일 [설정]의 "시험 시간"(분)을 따른다 (QuestionBank.getExamMinutes, 없으면 15분)
     /**
      * 신호를 보낼지 확인하는 간격. 보내는 것은 시험 시작 직후 1번, 그 뒤로 경과 분이 바뀔 때마다(1분 창).
      * 60초 타이머로 하면 안내 화면에 머문 시간만큼 첫 신호가 늦어져 감독관 화면에 좌석이 1분 넘게 안 보였다.
@@ -178,7 +178,7 @@ public class ExamTab extends JPanel {
     private void openExam() {
         Student student = (Student) studentBox.getSelectedItem();
         ExamPaper paper = generator.generate(student);
-        ExamSession session = new ExamSession(paper, EXAM_SECONDS, String.format("%02d", student.getId()),
+        ExamSession session = new ExamSession(paper, generator.getBank().getExamMinutes() * 60, String.format("%02d", student.getId()),
                 keyboardBox.isSelected());
 
         // 정전·오류로 꺼졌던 응시가 있으면 이어서 응시할지 묻는다

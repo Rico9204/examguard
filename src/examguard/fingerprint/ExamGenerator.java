@@ -144,7 +144,8 @@ public class ExamGenerator {
             }
         }
         int total = selectedQuestions().stream().mapToInt(Question::getPoints).sum();
-        if (total != 100) warnings.add("출제 문항 배점 합계가 " + total + "점입니다 (100점이 아님)");
+        int max = bank.getMaxScore();
+        if (total != max) warnings.add("출제 문항 배점 합계가 " + total + "점입니다 (만점 " + max + "점과 다름)");
         return warnings;
     }
 

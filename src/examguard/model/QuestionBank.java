@@ -19,6 +19,14 @@ public class QuestionBank {
 
     private final List<Question> questions = new ArrayList<>();
     private int questionsPerCategory;
+    /** 시험 시간(분). 문제 파일 [설정]의 "시험 시간", 없으면 15분(시연용) */
+    private int examMinutes = 15;
+    /** 만점 = 출제 문항 배점 합계의 기대값. 문제 파일 [설정]의 "만점", 없으면 100 */
+    private int maxScore = 100;
+
+    public int getExamMinutes() { return examMinutes; }
+
+    public int getMaxScore() { return maxScore; }
 
     public void add(Question q) {
         questions.add(q);
@@ -78,6 +86,8 @@ public class QuestionBank {
             QuestionBank bank = new QuestionBank();
             r.questions.forEach(bank::add);
             bank.withQuestionsPerCategory(Math.max(0, r.questionsPerCategory));
+            if (r.examMinutes > 0) bank.examMinutes = r.examMinutes;
+            if (r.maxScore > 0) bank.maxScore = r.maxScore;
             return new Loaded(bank, Collections.<String>emptyList(), dir + " (" + files.size() + "개 파일, " + bank.size() + "문항)");
         } catch (QuestionFile.Errors e) {
             return new Loaded(createSample(), e.getMessages(), "코드에 들어 있는 시연용 문제 (문제 파일 오류)");
