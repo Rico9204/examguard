@@ -1,22 +1,14 @@
 package examguard.model;
 
-import examguard.fingerprint.VariantContext;
+import java.util.Random;
 
-import java.util.Map;
-import java.util.function.Predicate;
-
-/**
- * 문제 은행에 들어가는 원본 문항.
- * 템플릿 문법:
- *   {{x:12-48}}    학생마다 다른 숫자가 들어가는 변수 (정답 계산에도 사용)
- */
+/** 문제 은행에 들어가는 원본 문항. */
 public abstract class Question {
     private final String id;
     private final String template;
     private final int points;
     private String category = "";
     private int expectedSeconds = 60;
-    private Predicate<Map<String, Integer>> constraint = v -> true;
 
     protected Question(String id, String template, int points) {
         this.id = id;
@@ -25,6 +17,7 @@ public abstract class Question {
     }
 
     public String getId() { return id; }
+    /** 문제 문장 */
     public String getTemplate() { return template; }
     public int getPoints() { return points; }
 
@@ -45,25 +38,8 @@ public abstract class Question {
         return this;
     }
 
-    /**
-     * 학생마다 숫자를 바꿀 때 난이도가 달라지지 않도록 거르는 조건.
-     * 예: 나머지 문제에서 나머지가 0이면 더 쉬우므로 v -> v.get("a") % v.get("b") != 0
-     * 조건을 만족할 때까지 숫자를 다시 뽑는다.
-     */
-    public Question withConstraint(Predicate<Map<String, Integer>> constraint) {
-        this.constraint = constraint;
-        return this;
-    }
-
-    public boolean accepts(Map<String, Integer> variables) {
-        return constraint.test(variables);
-    }
-
-    /**
-     * 변형 표시가 적용된 문장으로 학생별 변형본을 만든다.
-     * 보기 섞기, 정답 계산 방식은 문항 유형마다 다르므로 하위 클래스가 구현한다.
-     */
-    public abstract QuestionVariant createVariant(String renderedText, VariantContext ctx);
+    /** 학생별 변형본을 만든다 (객관식은 보기 순서를 random으로 섞는다). */
+    public abstract QuestionVariant createVariant(Random random);
 
     public abstract String getTypeName();
 }

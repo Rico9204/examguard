@@ -39,18 +39,18 @@ public class FileRepository implements Repository {
         return summary.toAbsolutePath();
     }
 
-    /** 머리글 + "문항,적은 답,정답,정오(O/X/-),머문 시간(초)". 적은 답에 쉼표가 있어도 뒤 두 칸은 그대로 읽힌다. */
+    /** 머리글 + "문항 번호,문항 ID,적은 답,정답,정오(O/X/-),머문 시간(초)". 문항 ID는 응시자마다 문항 순서가 달라 문항별로 모을 때 쓴다. 적은 답에 쉼표가 있어도 뒤 두 칸은 그대로 읽힌다. */
     static List<String> answerLines(SessionResult r) {
         ExamPaper p = r.getPaper();
         long[] times = r.getTimeSpentMs();
         List<String> lines = new ArrayList<>();
-        lines.add("question,answer,correct,result,seconds");
+        lines.add("question,id,answer,correct,result,seconds");
         for (int i = 0; i < p.getVariants().size(); i++) {
             QuestionVariant v = p.getVariants().get(i);
             String answer = r.getAnswers().get(i);
             String mark = answer == null ? "-" : v.isCorrect(answer) ? "O" : "X";
             double sec = i < times.length ? times[i] / 1000.0 : 0;
-            lines.add((i + 1) + "," + clean(answer) + "," + clean(v.getCorrectAnswer()) + "," + mark + ","
+            lines.add((i + 1) + "," + clean(v.getSource().getId()) + "," + clean(answer) + "," + clean(v.getCorrectAnswer()) + "," + mark + ","
                     + String.format(java.util.Locale.ROOT, "%.3f", sec));
         }
         return lines;
@@ -68,18 +68,13 @@ public class FileRepository implements Repository {
         lines.add("감독관 확인 권장 (판정 아님):");
         if (r.getReviewFlags().isEmpty()) lines.add("  특이사항 없음");
         for (String f : r.getReviewFlags()) lines.add("  ! " + f);
-        if (!r.getForeignAnswers().isEmpty()) {
-            lines.add("");
-            lines.add("다른 시험지 정답과 일치한 답:");
-            for (String f : r.getForeignAnswers()) lines.add("  " + f);
-        }
         lines.add("");
         lines.add("문항별 답 · 머문 시간:");
         long[] times = r.getTimeSpentMs();
         for (int i = 0; i < p.getVariants().size(); i++) {
             String a = r.getAnswers().get(i);
             boolean ok = p.getVariants().get(i).isCorrect(a);
-            lines.add(String.format("  %d번  답 %s (%s)  정답 %s  %d초", i + 1, a == null ? "없음" : a,
+            lines.add(String.format("  %d번 [%s]  답 %s (%s)  정답 %s  %d초", i + 1, p.getVariants().get(i).getSource().getId(), a == null ? "없음" : a,
                     a == null ? "-" : ok ? "O" : "X", p.answerLabel(i), i < times.length ? times[i] / 1000 : 0));
         }
         return lines;

@@ -55,37 +55,32 @@ public final class SelfTest {
         check("실시간: 얼굴 2개는 상한에서 멈춤", live(set(M), set(M), set(M)).equals("-0.61 2.11 2.11"));
         check("실시간: 두 행동이 겹쳐 반복되면 우선 확인", live(set(T, G), set(T, G), set(T, G)).equals("-0.67 4.16 6.23"));
 
-        // examguard 연동: 보내는 쪽(bridge.ExamSignal) JSON을 받는 쪽이 그대로 읽어 점수에 넣는다
-        var sent = new examguard.bridge.ExamSignal(7, 3, java.util.Map.of(examguard.bridge.ExamSignal.COPY, 1.0),
-                java.util.List.of("깜빡임 끄기 \"F2\" 사용"), true);
+        // examguard 연동: 보내는 쪽(bridge.ExamSignal) JSON을 받는 쪽이 그대로 읽는다
+        var sent = new examguard.bridge.ExamSignal(7, 3, java.util.Map.of(),
+                java.util.List.of("편의 제공 \"방향키\" 응시"), true);
         ExamSignalMessage m = ExamSignalMessage.parse(sent.toJson());
-        check("연동: examguard JSON 해석 (좌석·분·신호·참고)", m.seat() == 7 && m.t() == 3 && m.signals().get("COPY") == 1.0
-                && m.flags().equals(java.util.List.of("깜빡임 끄기 \"F2\" 사용")) && m.isFinal());
-        check("연동: 신호 이름이 양쪽에서 같음", examguard.bridge.ExamSignal.COPY.equals(LiveScore.Signal.COPY.name()));
+        check("연동: examguard JSON 해석 (좌석·분·참고·제출)", m.seat() == 7 && m.t() == 3 && m.signals().isEmpty()
+                && m.flags().equals(java.util.List.of("편의 제공 \"방향키\" 응시")) && m.isFinal());
         boolean rejected = false;
         try { ExamSignalMessage.parse("{\"seat\":\"7\"}"); } catch (IllegalArgumentException ex) { rejected = true; }
         check("연동: 형식이 틀린 신호는 거절", rejected);
 
         LiveScore ls = new LiveScore();
-        ls.observe(LiveScore.Signal.COPY, 1.0);
-        double afterCopy = ls.total();
-        ls.window(set()); // 웹캠 창에 아무것도 없어도 examguard 신호는 깎이지 않아야 한다
-        check("연동: 베끼기 신호가 점수를 올림", afterCopy > Mathx.logit(LiveScore.PRIOR));
-        check("연동: 웹캠 빈 창이 examguard 신호를 깎지 않음", Math.abs(ls.total() - afterCopy) < 1e-9);
-        ls.note("깜빡임 끄기 \"F2\" 사용"); ls.note("깜빡임 끄기 \"F2\" 사용");
+        ls.note("편의 제공 \"방향키\" 응시"); ls.note("편의 제공 \"방향키\" 응시");
+        check("연동: 참고 사항은 점수에 들어가지 않음", Math.abs(ls.total() - Mathx.logit(LiveScore.PRIOR)) < 1e-9);
         check("연동: 같은 참고 사항은 한 번만, JSON 이스케이프", ls.liveJson(6).split("\\[참고\\]", -1).length == 2
-                && ls.liveJson(6).contains("\\\"F2\\\""));
+                && ls.liveJson(6).contains("\\\"방향키\\\""));
         check("연동: Content-Type에 charset이 붙어도 JSON으로 인정", DemoServer.isJson("application/json; charset=utf-8")
                 && !DemoServer.isJson("text/plain"));
 
-        // 예전 클라이언트가 보내는 SWEEP(제거된 궤적 신호)는 점수에 들어가지 않아야 한다
+        // 예전 클라이언트가 보내는 SWEEP·COPY(제거된 신호)는 점수에 들어가지 않아야 한다
         LiveSeats legacy = new LiveSeats(90_000);
-        legacy.applyExam(ExamSignalMessage.parse("{\"seat\":3,\"t\":0,\"signals\":{\"SWEEP\":1}}"), 1_000);
-        check("연동: 제거된 SWEEP 신호는 무시", legacy.json(1_000).contains("\"total\":-3.8918"));
+        legacy.applyExam(ExamSignalMessage.parse("{\"seat\":3,\"t\":0,\"signals\":{\"SWEEP\":1,\"COPY\":1}}"), 1_000);
+        check("연동: 제거된 SWEEP·COPY 신호는 무시", legacy.json(1_000).contains("\"total\":-3.8918"));
 
         // 여러 좌석 실시간: 응시자 PC 여러 대 + 웹캠 1대
         LiveSeats seats = new LiveSeats(90_000);
-        seats.applyExam(ExamSignalMessage.parse("{\"seat\":7,\"t\":0,\"signals\":{\"COPY\":1}}"), 1_000);
+        seats.applyExam(ExamSignalMessage.parse("{\"seat\":7,\"t\":0,\"signals\":{}}"), 1_000);
         seats.applyExam(ExamSignalMessage.parse("{\"seat\":12,\"t\":0,\"signals\":{}}"), 1_000);
         String j = seats.json(2_000);
         check("좌석: 응시자 두 명이 각자 좌석으로 (점수 섞이지 않음)", seats.visibleCount(2_000) == 2
@@ -94,7 +89,7 @@ public final class SelfTest {
         seats.webcamScore().window(set(T));
         check("좌석: 같은 번호의 웹캠 신호는 같은 좌석에 합쳐짐", seats.visibleCount(3_000) == 2
                 && seats.json(3_000).contains("\"webcam\":true,\"exam\":true"));
-        seats.applyExam(ExamSignalMessage.parse("{\"seat\":12,\"t\":9,\"signals\":{\"COPY\":1},\"final\":true}"), 4_000);
+        seats.applyExam(ExamSignalMessage.parse("{\"seat\":12,\"t\":9,\"signals\":{},\"final\":true}"), 4_000);
         check("좌석: 90초 넘게 끊긴 좌석은 빠지고 제출한 좌석은 남음", seats.visibleCount(200_000) == 1
                 && seats.json(200_000).contains("\"seat\":11,") && seats.json(200_000).contains("\"submitted\":true"));
         LiveSeats unlinked = new LiveSeats(90_000);

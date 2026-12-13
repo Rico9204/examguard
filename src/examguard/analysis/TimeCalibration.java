@@ -30,16 +30,16 @@ public final class TimeCalibration {
 
     public static void main(String[] args) throws IOException {
         Path dir = Paths.get(args.length > 0 ? args[0] : "data");
-        Map<Integer, List<Double>> byQuestion = load(dir);
+        Map<String, List<Double>> byQuestion = load(dir);
         if (byQuestion.isEmpty()) {
             System.out.println(dir.toAbsolutePath() + " 에 정답 기록이 없습니다.");
             return;
         }
-        System.out.println("문항 | 정답 기록 수 | 중앙값(초) | σ(log) | 하위 0.5% 기준(초) | 비고");
-        for (Map.Entry<Integer, List<Double>> e : byQuestion.entrySet()) {
+        System.out.println("문항 ID | 정답 기록 수 | 중앙값(초) | σ(log) | 하위 0.5% 기준(초) | 비고");
+        for (Map.Entry<String, List<Double>> e : byQuestion.entrySet()) {
             double[] s = e.getValue().stream().mapToDouble(Double::doubleValue).toArray();
             double[] ms = logMeanSd(s);
-            System.out.printf("%4d | %11d | %10.1f | %6.2f | %18.1f | %s%n", e.getKey(), s.length,
+            System.out.printf("%-6s | %11d | %10.1f | %6.2f | %18.1f | %s%n", e.getKey(), s.length,
                     Math.exp(ms[0]), ms[1], threshold(s),
                     s.length < MIN_SAMPLES ? "표본 부족 (" + MIN_SAMPLES + "건 미만) — 기준으로 쓰지 말 것" : "");
         }
@@ -61,19 +61,23 @@ public final class TimeCalibration {
         return new double[]{mean, sd};
     }
 
-    /** 문항 번호 → 정답 문항 머문 시간(초). 0초(기록 단위 미만)는 log를 못 하므로 뺀다. */
-    static Map<Integer, List<Double>> load(Path dir) throws IOException {
-        Map<Integer, List<Double>> out = new TreeMap<>();
+    /**
+     * 문항 ID → 정답 문항 머문 시간(초). 0초(기록 단위 미만)는 log를 못 하므로 뺀다.
+     * 응시자마다 문항과 순서가 달라 문항 ID로 모은다. ID 칸이 없는 예전 기록(2026-12-13까지)은 문항 번호를 "#번호"로 쓴다.
+     */
+    static Map<String, List<Double>> load(Path dir) throws IOException {
+        Map<String, List<Double>> out = new TreeMap<>();
         if (!Files.isDirectory(dir)) return out;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*_answers.csv")) {
             for (Path f : files) {
                 List<String> lines = Files.readAllLines(f, StandardCharsets.UTF_8);
+                boolean hasId = !lines.isEmpty() && lines.get(0).startsWith("question,id,");
                 for (int i = 1; i < lines.size(); i++) { // 0번 줄은 머리글
                     // 적은 답에만 쉼표가 들어갈 수 있으므로 정오·시간은 뒤에서부터 읽는다
                     String[] c = lines.get(i).split(",");
-                    if (c.length < 5) continue;
+                    if (c.length < (hasId ? 6 : 5)) continue;
                     try {
-                        int q = Integer.parseInt(c[0].trim());
+                        String q = hasId ? c[1].trim() : "#" + Integer.parseInt(c[0].trim());
                         double t = Double.parseDouble(c[c.length - 1].trim());
                         if ("O".equals(c[c.length - 2].trim()) && t > 0) {
                             out.computeIfAbsent(q, k -> new ArrayList<>()).add(t);

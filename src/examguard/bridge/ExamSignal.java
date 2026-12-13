@@ -12,15 +12,13 @@ import java.util.Map;
 /**
  * 감독 서버로 보내는 신호 한 건 (불변). 새로 계산하지 않고 이미 있는 결과의 형식만 바꾼다.
  *
- *   COPY  = 다른 학생 정답과 2문항 이상 일치하면 1, 아니면 0  (AnswerCheck, 제출 때만)
+ *   signals = 점수 신호 (지금 응시 앱이 보내는 것은 없음, 형식 호환을 위해 칸은 유지)
  *   flags = 감독관 참고 항목 (판정 아님)
  *
  * 응시 중 주기 신호는 점수 없이 좌석이 살아 있음과 응시 중 사건 기록만 알린다.
- * (마우스 궤적 신호 SWEEP는 정량 근거가 부족해 2026-12-13에 제거)
+ * (마우스 궤적 신호 SWEEP는 2026-12-13, 정답 일치 신호 COPY는 2026-12-14에 제거)
  */
 public final class ExamSignal {
-    public static final String COPY = "COPY";
-
     private final int seat;
     private final int minute;
     private final Map<String, Double> signals;
@@ -40,17 +38,15 @@ public final class ExamSignal {
         return new ExamSignal(seat, minute, new LinkedHashMap<>(), List.of(), false);
     }
 
-    /** 제출 때 마지막 신호: 베끼기 정황 + 감독 확인 권장 항목 */
+    /** 제출 때 마지막 신호: 감독 확인 권장 항목 */
     public static ExamSignal submitted(int seat, int minute, SessionResult result) {
-        Map<String, Double> s = new LinkedHashMap<>();
-        s.put(COPY, result.getForeignAnswers().isEmpty() ? 0.0 : 1.0);
-        return new ExamSignal(seat, minute, s, result.getReviewFlags(), true);
+        return new ExamSignal(seat, minute, new LinkedHashMap<>(), result.getReviewFlags(), true);
     }
 
     public int getSeat() { return seat; }
     public boolean isFinal() { return finalWindow; }
 
-    /** {"seat":7,"t":42,"signals":{"COPY":1.000},"flags":["..."],"final":true} */
+    /** {"seat":7,"t":42,"signals":{},"flags":["..."],"final":true} */
     public String toJson() {
         StringBuilder b = new StringBuilder();
         b.append("{\"seat\":").append(seat).append(",\"t\":").append(minute).append(",\"signals\":{");

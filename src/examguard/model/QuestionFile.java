@@ -1,7 +1,5 @@
 package examguard.model;
 
-import examguard.fingerprint.NumericLayer;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,8 +10,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
-import java.util.regex.Matcher;
 
 /**
  * 문제 파일(.txt, UTF-8)을 읽는다. 코드를 몰라도 메모장으로 문제를 추가할 수 있게 하려는 것.
@@ -21,17 +17,16 @@ import java.util.regex.Matcher;
  * <pre>
  * # '#'로 시작하는 줄은 설명(무시)
  * [설정]
- * 영역별 문항 수: 2          (선택. 영역마다 몇 문항씩 낼지, 0이나 생략 = 전부)
+ * 영역별 문항 수: 2          (선택. 영역마다 응시자별로 몇 문항씩 뽑을지, 0이나 생략 = 전부)
  *
  * [Q1]                       문항 ID (파일 전체에서 겹치면 안 됨)
  * 영역: 수리
  * 유형: 숫자                  숫자 | 객관식
  * 배점: 15
  * 예상시간: 60               (선택, 초. 기본 60)
- * 문제: 한 반 학생 {{a:21-39}}명이 {{b:4-9}}명씩 조를 이룰 때,
+ * 문제: 한 반 학생 31명이 6명씩 조를 이룰 때,
  *   조에 들어가지 못하는 학생 수를 구하시오.     ← 키가 없는 줄은 앞 줄에 이어 붙음(공백 하나)
- * 정답식: a % b              (숫자 유형) 변수와 + - * / % ( )
- * 조건: a % b != 0           (선택, 여러 줄 가능) 학생별 숫자가 이 조건을 만족할 때까지 다시 뽑음
+ * 정답: 1                    (숫자 유형) 정수
  *
  * [Q3]
  * 영역: 자바
@@ -46,11 +41,10 @@ import java.util.regex.Matcher;
  * 틀린 곳은 모두 모아 "파일:줄 — 내용"으로 알려 준다({@link Errors}).
  */
 public final class QuestionFile {
+    /** 정답식·조건은 없앤 키지만, 예전 파일에서 알아보고 안내하려고 키로 남겨 둔다 */
     private static final List<String> KEYS = Arrays.asList(
             "영역", "유형", "배점", "예상시간", "문제", "정답식", "조건", "정답", "오답",
             "영역별 문항 수", "시험 시간", "만점");
-    /** 숫자 문항 검사 때 무작위로 뽑아 볼 횟수 (0으로 나누기, 만족할 수 없는 조건 찾기) */
-    private static final int PROBES = 300;
 
     /** 파일에서 읽은 문항과 설정 */
     public static final class Result {
@@ -240,44 +234,34 @@ public final class QuestionFile {
             }
         }
 
-        // 문제 속 {{x:lo-hi}} 변수
-        Map<String, int[]> ranges = new LinkedHashMap<>();
-        if (text != null) {
-            Matcher m = NumericLayer.PATTERN.matcher(text);
-            while (m.find()) {
-                int lo = Integer.parseInt(m.group(2)), hi = Integer.parseInt(m.group(3));
-                if (lo > hi) errors.add(at(file, b.lineOf.get("문제"), "변수 " + m.group(1) + "의 범위가 거꾸로입니다: " + lo + "-" + hi));
-                if (ranges.put(m.group(1), new int[]{lo, hi}) != null) {
-                    errors.add(at(file, b.lineOf.get("문제"), "변수 " + m.group(1) + "가 두 번 나옵니다"));
-                }
-            }
-            if (text.contains("{{") && ranges.isEmpty()) {
-                errors.add(at(file, b.lineOf.get("문제"), "{{...}} 형식이 틀렸습니다. {{이름:최소-최대}} 예: {{a:21-39}}"));
-            }
+        // 예전 숫자 변수 문법 ({{a:21-39}}, 정답식, 조건)은 2026-12-14에 없앴다: 문제는 은행에서 응시자마다 다르게 뽑는다
+        if (text != null && text.contains("{{")) {
+            errors.add(at(file, b.lineOf.get("문제"), "{{...}} 숫자 변수는 더 이상 쓰지 않습니다. 숫자를 직접 적고 '정답:'에 답을 쓰세요"));
         }
-
-        List<IntExpr> conditions = new ArrayList<>();
-        for (String c : b.all("조건")) {
-            IntExpr e = expr(file, b.lineOf.get("조건"), "조건", c, ranges, errors);
-            if (e != null) conditions.add(e);
+        for (String old : new String[]{"정답식", "조건"}) {
+            if (b.values.containsKey(old)) {
+                errors.add(at(file, b.lineOf.get(old), "'" + old + ":'은 더 이상 쓰지 않습니다. 숫자 문항은 '정답: 42'처럼 답을 적으세요"));
+            }
         }
 
         Question q = null;
         if ("숫자".equals(type)) {
-            if (b.values.containsKey("정답") || b.values.containsKey("오답")) {
-                errors.add(at(file, b.line, "숫자 유형에는 '정답:'/'오답:' 대신 '정답식:'을 씁니다"));
+            if (b.values.containsKey("오답")) {
+                errors.add(at(file, b.lineOf.get("오답"), "숫자 유형에는 '오답:'을 쓰지 않습니다"));
             }
-            String formulaText = required(file, b, "정답식", errors);
-            IntExpr formula = formulaText == null ? null : expr(file, b.lineOf.get("정답식"), "정답식", formulaText, ranges, errors);
-            if (formula != null && errors.size() == before) {
-                String problem = probe(formula, conditions, ranges);
-                if (problem != null) errors.add(at(file, b.line, "[" + b.id + "] " + problem));
+            String answerText = required(file, b, "정답", errors);
+            Integer answer = null;
+            if (answerText != null) {
+                try {
+                    answer = Integer.parseInt(QuestionVariant.normalize(answerText));
+                } catch (NumberFormatException e) {
+                    errors.add(at(file, b.lineOf.get("정답"), "숫자 유형의 정답은 정수여야 합니다: " + answerText));
+                }
             }
-            if (formula != null && text != null && points != null) {
-                q = new NumericQuestion(b.id, text, points, formula::eval);
+            if (answer != null && text != null && points != null) {
+                q = new NumericQuestion(b.id, text, points, answer);
             }
         } else if ("객관식".equals(type)) {
-            if (b.values.containsKey("정답식")) errors.add(at(file, b.lineOf.get("정답식"), "객관식에는 '정답식:' 대신 '정답:'과 '오답:'을 씁니다"));
             String correct = required(file, b, "정답", errors);
             List<String> wrong = b.all("오답");
             if (wrong.isEmpty() || wrong.size() > 4) {
@@ -295,54 +279,7 @@ public final class QuestionFile {
 
         if (q == null || errors.size() != before) return;
         q.withCategory(category).withExpectedSeconds(seconds);
-        if (!conditions.isEmpty()) q.withConstraint(v -> holds(conditions, v));
         result.questions.add(q);
-    }
-
-    private static boolean holds(List<IntExpr> conditions, Map<String, Integer> v) {
-        try {
-            for (IntExpr c : conditions) if (c.eval(v) == 0) return false;
-            return true;
-        } catch (ArithmeticException e) {
-            return false; // 0으로 나누기 등은 "조건 불만족"으로 보고 다시 뽑는다
-        }
-    }
-
-    /** 무작위 숫자로 미리 풀어 본다: 조건을 만족하는 숫자가 나오는지, 정답식이 0으로 나누지 않는지 */
-    private static String probe(IntExpr formula, List<IntExpr> conditions, Map<String, int[]> ranges) {
-        Random rnd = new Random(42);
-        int accepted = 0;
-        for (int k = 0; k < PROBES; k++) {
-            Map<String, Integer> v = new HashMap<>();
-            for (Map.Entry<String, int[]> e : ranges.entrySet()) {
-                int[] r = e.getValue();
-                v.put(e.getKey(), r[0] + rnd.nextInt(r[1] - r[0] + 1));
-            }
-            if (!holds(conditions, v)) continue;
-            accepted++;
-            try {
-                formula.eval(v);
-            } catch (ArithmeticException ex) {
-                return "정답식을 계산할 수 없는 숫자가 나옵니다 (" + ex.getMessage() + ", 예: " + v + "). 조건으로 걸러 주세요";
-            }
-        }
-        if (accepted == 0) return "조건을 만족하는 숫자를 " + PROBES + "번 뽑아도 찾지 못했습니다. 범위나 조건을 확인하세요";
-        return null;
-    }
-
-    private static IntExpr expr(String file, int lineNo, String key, String text, Map<String, int[]> ranges, List<String> errors) {
-        try {
-            IntExpr e = IntExpr.parse(text);
-            for (String var : e.getVariables()) {
-                if (!ranges.containsKey(var)) {
-                    errors.add(at(file, lineNo, key + "에 쓴 변수 " + var + "가 문제에 없습니다 (문제에 {{" + var + ":최소-최대}} 필요)"));
-                }
-            }
-            return e;
-        } catch (IllegalArgumentException ex) {
-            errors.add(at(file, lineNo, key + " 식이 틀렸습니다: " + ex.getMessage()));
-            return null;
-        }
     }
 
     private static String required(String file, Block b, String key, List<String> errors) {

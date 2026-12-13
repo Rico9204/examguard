@@ -23,12 +23,8 @@ public final class ReviewAdvisor {
     private ReviewAdvisor() {}
 
     public static List<String> advise(ExamPaper paper, Map<Integer, String> answers, long[] timeSpentMs,
-                                      List<String> foreignAnswers, boolean keyboardMode) {
+                                      boolean keyboardMode) {
         List<String> flags = new ArrayList<>();
-
-        for (String f : foreignAnswers) {
-            flags.add("다른 학생 정답과 일치: " + f);
-        }
         // 숫자 문항만 본다: 객관식은 찍어서 빨리 맞힐 수도 있어 신호가 약하다
         for (int i = 0; i < paper.getVariants().size() && i < timeSpentMs.length; i++) {
             QuestionVariant v = paper.getVariants().get(i);

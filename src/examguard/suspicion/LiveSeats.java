@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *  - examguard 응시 클라이언트 신호(/exam-signal)는 신호에 적힌 좌석으로 간다. 응시자 PC가 여러 대면 좌석도 여러 개.
  *  - 웹캠 시연 신호(/window)는 웹캠 페이지가 /seat 로 고른 좌석으로 간다.
  *    같은 좌석 번호면 한 좌석에 합쳐진다(같은 응시자의 웹캠 + 응시 클라이언트).
- *  - 신호가 keepMs 넘게 끊긴 좌석은 화면에서 뺀다. 단, 답안을 제출한 좌석은 남긴다(제출 때 온 COPY 근거를 잃지 않도록).
+ *  - 신호가 keepMs 넘게 끊긴 좌석은 화면에서 뺀다. 단, 답안을 제출한 좌석은 남긴다(제출 기록과 참고 사항을 잃지 않도록).
  *
  * HTTP와 분리해 두어 서버 없이 SelfTest로 점검한다. 좌석 번호는 0부터(화면의 S 배열 순서).
  */
@@ -52,13 +52,12 @@ public final class LiveSeats {
         return s < 0 ? unlinked : seat(s).score;
     }
 
-    /** examguard 신호 1건. 모르는 신호 이름은 무시한다(보내는 쪽에 신호가 추가돼도 서버가 깨지지 않도록). */
+    /**
+     * examguard 신호 1건: 참고 사항·제출·경과 분.
+     * signals 칸의 점수 신호는 지금 없으므로 무시한다(예전 클라이언트가 보내는 COPY·SWEEP 포함).
+     */
     void applyExam(ExamSignalMessage m, long now) {
         Seat s = seat(m.seat() - 1);
-        for (Map.Entry<String, Double> e : m.signals().entrySet()) {
-            LiveScore.Signal sig = examSignal(e.getKey());
-            if (sig != null) s.score.observe(sig, e.getValue());
-        }
         for (String f : m.flags()) s.score.note(f);
         if (m.isFinal()) {
             s.score.note("답안 제출 (" + m.t() + "분)");
@@ -66,11 +65,6 @@ public final class LiveSeats {
         }
         s.examMinute = m.t();
         s.examAt = now;
-    }
-
-    private static LiveScore.Signal examSignal(String name) {
-        for (LiveScore.Signal s : LiveScore.Signal.values()) if (s.external && s.name().equals(name)) return s;
-        return null;
     }
 
     private boolean visible(Seat s, long now) {

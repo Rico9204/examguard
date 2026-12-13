@@ -1,11 +1,10 @@
 package examguard.model;
 
-import examguard.fingerprint.VariantContext;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 /** 객관식 문항: 학생마다 보기 순서를 섞는다. */
 public class MultipleChoiceQuestion extends Question {
@@ -19,13 +18,13 @@ public class MultipleChoiceQuestion extends Question {
     }
 
     @Override
-    public QuestionVariant createVariant(String renderedText, VariantContext ctx) {
+    public QuestionVariant createVariant(Random random) {
         List<String> choices = new ArrayList<>();
         choices.add(correct);
         choices.addAll(distractors);
-        Collections.shuffle(choices, ctx.getRandom());
+        Collections.shuffle(choices, random);
         String answer = String.valueOf(choices.indexOf(correct) + 1); // "1" ~ "4"
-        return new QuestionVariant(this, renderedText, choices, answer, ctx.getVariables());
+        return new QuestionVariant(this, getTemplate(), choices, answer);
     }
 
     @Override

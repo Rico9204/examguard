@@ -10,7 +10,6 @@ import examguard.display.ProtectionLayer;
 import examguard.display.SpotlightLayer;
 import examguard.fingerprint.ExamGenerator;
 import examguard.model.ExamPaper;
-import examguard.model.IntExpr;
 import examguard.model.QuestionBank;
 import examguard.model.QuestionFile;
 import examguard.model.QuestionVariant;
@@ -27,13 +26,12 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * 화면 없이 핵심 기능을 점검하는 자체 테스트.
- *   java -cp out examguard.SelfTest              시험지 생성·베끼기 탐지 등 자체 점검
+ *   java -cp out examguard.SelfTest              시험지 생성·옆자리 비교 등 자체 점검
  *   java -cp out examguard.SelfTest --screens 폴더   보호 방식별 화면 캡처 저장 (보고서용)
  */
 public class SelfTest {
@@ -47,36 +45,17 @@ public class SelfTest {
         System.out.println("영역별 문항 수: " + categoryCounts(gen.getBank().getQuestions()));
         ExamGenerator sampled = ExamGenerator.createDefault(gen.getBank(), "class-2026-final-secret")
                 .withQuestionsPerCategory(1);
-        System.out.println("영역별 1문항 균등 추출 → " + sampled.selectedQuestions().size()
-                + "문항, 구성 " + categoryCounts(sampled.selectedQuestions()));
+        System.out.println("영역별 1문항 균등 추출 → 학생01 " + categoryCounts(sampled.questionsFor(roster.get(0)))
+                + ", 학생02 " + categoryCounts(sampled.questionsFor(roster.get(1))));
 
-        System.out.println("\n== 2. 같은 문제, 다른 시험지 (학생01 vs 학생02, 문제 2) ==");
-        System.out.println(gen.generate(roster.get(0)).getVariants().get(1).getText());
-        System.out.println(gen.generate(roster.get(1)).getVariants().get(1).getText());
+        System.out.println("\n== 2. 응시자별 시험지 (시연 문제, 문항 순서와 정답 번호) ==");
+        for (int s = 0; s < 2; s++) System.out.println(roster.get(s) + ": " + describe(gen.generate(roster.get(s))));
+        boolean stable = describe(gen.generate(roster.get(0))).equals(describe(gen.generate(roster.get(0))));
+        System.out.println("같은 학생은 다시 만들어도 같은 시험지: " + (stable ? "예" : "아니오"));
+        if (!stable) throw new AssertionError("같은 학생의 시험지가 매번 다름");
 
-        System.out.println("\n== 3. 다른 학생 정답 검사 (40명 전원) ==");
-        int slipFlagged = 0, copyFlagged = 0, oneCopyFlagged = 0;
-        List<ExamPaper> papers = new ArrayList<>();
-        for (Student s : roster) papers.add(gen.generate(s));
-        for (int s = 0; s < papers.size(); s++) {
-            ExamPaper own = papers.get(s);
-            ExamPaper neighbor = papers.get((s + 1) % papers.size());
-            // (a) 문제 5에서 "-1"을 빼먹은 흔한 실수, 나머지는 정답
-            java.util.Map<Integer, String> slip = correctAnswers(own);
-            slip.put(4, String.valueOf(Integer.parseInt(own.getVariants().get(4).getCorrectAnswer()) + 1));
-            if (!examguard.fingerprint.AnswerCheck.findForeignAnswers(own, slip, papers).isEmpty()) slipFlagged++;
-            // (b) 옆 사람 시험지의 숫자 문항 답을 모두 베낌
-            java.util.Map<Integer, String> copy = correctAnswers(own);
-            for (int q : new int[]{0, 1, 4}) copy.put(q, neighbor.getVariants().get(q).getCorrectAnswer());
-            if (!examguard.fingerprint.AnswerCheck.findForeignAnswers(own, copy, papers).isEmpty()) copyFlagged++;
-            // (c) 한 문항만 베낌 (우연과 구분 안 되므로 보고하지 않아야 함)
-            java.util.Map<Integer, String> one = correctAnswers(own);
-            one.put(1, neighbor.getVariants().get(1).getCorrectAnswer());
-            if (!examguard.fingerprint.AnswerCheck.findForeignAnswers(own, one, papers).isEmpty()) oneCopyFlagged++;
-        }
-        System.out.printf("흔한 실수(-1 빼먹기)를 부정행위로 지목: %d / 40%n", slipFlagged);
-        System.out.printf("숫자 문항 3개를 옆 사람 것으로 베낌 → 지목: %d / 40%n", copyFlagged);
-        System.out.printf("한 문항만 베낌 → 지목: %d / 40 (보고 안 하는 것이 정상)%n", oneCopyFlagged);
+        System.out.println("\n== 3. 옆자리 시험지 비교 (지금 문제은행, 40명) ==");
+        neighborCheck(roster);
 
         // 보정 도구: 시간이 모두 같으면 σ=0이라 기준 = 그 시간, 퍼질수록 기준이 내려가야 함
         double same = examguard.analysis.TimeCalibration.threshold(new double[]{60, 60, 60});
@@ -85,31 +64,20 @@ public class SelfTest {
             throw new AssertionError("TimeCalibration 기준 계산 오류 (" + same + ", " + spread + ")");
         }
 
-        System.out.println("\n== 4. 개인화 난이도 조건 (학생마다 숫자가 달라도 난이도는 유지) ==");
-        int zeroRemainder = 0, oddDiscount = 0;
-        for (ExamPaper p : papers) {
-            if (p.getVariants().get(0).getCorrectAnswer().equals("0")) zeroRemainder++;
-            for (examguard.fingerprint.NumberMark m : p.getNumberMarks()) {
-                if (m.getName().equals("d") && m.getValue() % 5 != 0) oddDiscount++;
-            }
-        }
-        System.out.printf("문제 1 정답 0(나머지 없음): %d명, 문제 2 할인율이 5의 배수가 아님: %d명 (둘 다 0이어야 정상)%n",
-                zeroRemainder, oddDiscount);
+        System.out.println("\n== 4. 부분 표시 비교: 원 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
+        QuestionVariant sampleQuestion = byId(gen.generate(roster.get(0)), "Q3");
+        outsideInfoCheck(sampleQuestion);
 
-        System.out.println("\n== 5. 부분 표시 비교: 원 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
-        outsideInfoCheck(gen.generate(roster.get(0)).getVariants().get(2));
-
-        System.out.println("\n== 6. 감독 서버 연동 (bridge): 신호 형식과 전송 ==");
+        System.out.println("\n== 5. 감독 서버 연동 (bridge): 신호 형식과 전송 ==");
         bridgeCheck();
 
-        System.out.println("\n== 7. 문제 파일 (questions/*.txt) ==");
+        System.out.println("\n== 6. 문제 파일 (questions/*.txt) ==");
         questionFileCheck(roster);
 
         if (args.length >= 2 && args[0].equals("--screens")) {
             File dir = new File(args[1]);
             dir.mkdirs();
-            ExamPaper paper = gen.generate(roster.get(0));
-            QuestionVariant v = paper.getVariants().get(2);
+            QuestionVariant v = sampleQuestion;
             ProtectionLayer[] layers = {new PlainLayer(), new SpotlightLayer(),
                     new ZeroInfoSpotlightLayer()};
             String[] names = {"plain", "spotlight", "zeroinfo"};
@@ -244,9 +212,9 @@ public class SelfTest {
      */
     static void bridgeCheck() throws Exception {
         // 제출 신호 형식 (참고 사항 문자열의 따옴표가 JSON에서 올바르게 이스케이프되는지 포함)
-        ExamSignal sample = new ExamSignal(7, 3, java.util.Map.of(ExamSignal.COPY, 1.0), List.of("편의 제공 \"방향키\" 응시"), true);
+        ExamSignal sample = new ExamSignal(7, 3, java.util.Map.of(), List.of("편의 제공 \"방향키\" 응시"), true);
         String json = sample.toJson();
-        System.out.println("제출 신호 (베끼기 정황·참고 사항): " + json);
+        System.out.println("제출 신호 (참고 사항): " + json);
         System.out.println("응시 중 신호 (점수 없음, 좌석 유지): " + ExamSignal.window(7, 3).toJson());
         NullSink.INSTANCE.emit(ExamSignal.window(7, 3)); // 아무 일도 없어야 정상
 
@@ -290,15 +258,12 @@ public class SelfTest {
         ExamGenerator activeGen = ExamGenerator.createDefault(ab, "class-2026-final-secret")
                 .withQuestionsPerCategory(ab.getQuestionsPerCategory());
         List<String> warn = activeGen.validate();
-        ExamPaper p0 = activeGen.generate(roster.get(0)), p1 = activeGen.generate(roster.get(1));
-        boolean sameItems = p0.getVariants().size() == p1.getVariants().size();
-        for (int i = 0; sameItems && i < p0.getVariants().size(); i++)
-            sameItems = p0.getVariants().get(i).getSource() == p1.getVariants().get(i).getSource();
+        ExamPaper p0 = activeGen.generate(roster.get(0));
         boolean codeKept = false;
-        for (QuestionVariant qv : p0.getVariants()) codeKept |= qv.getText().contains("\n    ");
-        System.out.printf("시험지: %d문항 %d점, 두 학생 같은 문항 %s, 코드 줄바꿈·들여쓰기 유지 %s, 경고 %s%n",
-                p0.getVariants().size(), p0.getMaxScore(), sameItems ? "예" : "아니오", codeKept ? "예" : "아니오",
-                warn.isEmpty() ? "없음" : warn);
+        for (Student s : roster)
+            for (QuestionVariant qv : activeGen.generate(s).getVariants()) codeKept |= qv.getText().contains("\n    ");
+        System.out.printf("시험지: %d문항 %d점, 코드 줄바꿈·들여쓰기 유지 %s, 경고 %s%n",
+                p0.getVariants().size(), p0.getMaxScore(), codeKept ? "예" : "아니오", warn.isEmpty() ? "없음" : warn);
 
         // (2) 시연 문제 파일(questions/시연/기본문제.txt)이 코드의 시연 문제와 같은 시험지를 만드는지
         java.nio.file.Path demoDir = java.nio.file.Paths.get("questions", "시연");
@@ -312,38 +277,89 @@ public class SelfTest {
             List<QuestionVariant> a = fromFile.generate(s).getVariants(), b = fromCode.generate(s).getVariants();
             boolean eq = a.size() == b.size();
             for (int i = 0; eq && i < a.size(); i++) {
-                eq = a.get(i).getText().equals(b.get(i).getText()) && a.get(i).getChoices().equals(b.get(i).getChoices())
+                eq = a.get(i).getSource().getId().equals(b.get(i).getSource().getId())
+                        && a.get(i).getText().equals(b.get(i).getText()) && a.get(i).getChoices().equals(b.get(i).getChoices())
                         && a.get(i).getCorrectAnswer().equals(b.get(i).getCorrectAnswer());
             }
             if (eq) same++;
         }
-        System.out.printf("시연/기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항·숫자·보기 순서·정답)%n", same, roster.size());
+        System.out.printf("시연/기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항 순서·문장·보기 순서·정답)%n", same, roster.size());
 
-        Map<String, Integer> v = new HashMap<>();
-        v.put("a", 23);
-        v.put("b", 5);
-        String[][] exprs = {{"2 + 3 * 4", "14"}, {"(2 + 3) * 4", "20"}, {"-a % b", "-3"}, {"10 / 3", "3"},
-                {"a % b != 0 && b > 4", "1"}, {"!(a < b) || 0", "1"}, {"a >= 23", "1"}};
-        int ok = 0;
-        for (String[] e : exprs) if (String.valueOf(IntExpr.parse(e[0]).eval(v)).equals(e[1])) ok++;
-        System.out.printf("계산식(우선순위·나머지·비교·논리): %d / %d 정답%n", ok, exprs.length);
-
-        String bad = "[X1]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}} 나누기 {{b:0-3}}\n정답식: a / b + c\n"
-                + "[X2]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}}\n정답식: a\n조건: a > 100\n"
+        String bad = "[X1]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}} 나누기 3\n정답식: a / 3\n"
+                + "[X2]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: 7 나누기 2\n정답: 3.5\n"
                 + "[X3]\n영역: 자바\n유형: 객관식\n문제: 보기 없음\n정답: 하나\n"
-                + "[X4]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}} 나누기 {{b:0-3}}\n정답식: a / b\n";
+                + "[X4]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: 정답이 없는 문제\n";
         try {
             QuestionFile.parse("틀린예시.txt", bad);
             System.out.println("틀린 문제 파일을 잡지 못함 (실패)");
         } catch (QuestionFile.Errors e) {
             String all = String.join("\n", e.getMessages());
-            boolean caught = all.contains("틀린예시.txt:6") && all.contains("변수 c") // 없는 변수 (줄 번호)
-                    && all.contains("[X2] 조건을 만족하는") && all.contains("[X3] '배점:'") && all.contains("[X3] 오답은")
-                    && all.contains("[X4] 정답식을 계산할 수 없는"); // 0으로 나누기
-            System.out.println("틀린 문제 파일 잡기 (없는 변수·불가능한 조건·빠진 배점·오답 없음·0으로 나누기): "
+            boolean caught = all.contains("틀린예시.txt:5") && all.contains("{{...}} 숫자 변수는") // 예전 변수 문법 (줄 번호)
+                    && all.contains("'정답식:'은 더 이상") && all.contains("정수여야 합니다: 3.5")
+                    && all.contains("[X3] '배점:'") && all.contains("[X3] 오답은") && all.contains("[X4] '정답:'");
+            System.out.println("틀린 문제 파일 잡기 (예전 변수·정답식, 정수 아닌 정답, 빠진 배점·오답·정답): "
                     + (caught ? "모두 잡음" : "일부 놓침") + ", 오류 " + e.getMessages().size() + "개");
             if (!caught) e.getMessages().forEach(m -> System.out.println("  " + m));
         }
+    }
+
+    /**
+     * 같은 줄 이웃 좌석끼리 시험지를 비교한다: 함께 나온 문항, 같은 번호에 같은 문항, 같은 번호·같은 정답 번호.
+     * 옆 사람 답 번호를 통째로 옮겨 적으면 몇 점이 나오는지(찍기와 비교)도 본다.
+     */
+    static void neighborCheck(List<Student> roster) {
+        QuestionBank bank = QuestionBank.loadDefault().bank;
+        ExamGenerator g = ExamGenerator.createDefault(bank, "class-2026-final-secret")
+                .withQuestionsPerCategory(bank.getQuestionsPerCategory());
+        List<ExamPaper> papers = new ArrayList<>();
+        for (Student s : roster) papers.add(g.generate(s));
+        int n = papers.get(0).getVariants().size();
+        java.util.Set<String> shapes = new java.util.HashSet<>();
+        for (ExamPaper p : papers) shapes.add(categoryCounts(sources(p)) + "/" + p.getMaxScore());
+        long shared = 0, samePos = 0, sameAnswer = 0, copiedScore = 0, ownMax = 0;
+        int pairs = 0;
+        for (int i = 0; i + 1 < papers.size(); i++) {
+            if ((i + 1) % examguard.suspicion.LiveSeats.ROOM_COLS == 0) continue; // 줄 끝과 다음 줄 첫 좌석은 이웃 아님
+            ExamPaper a = papers.get(i), b = papers.get(i + 1);
+            java.util.Set<examguard.model.Question> inA = new java.util.HashSet<>(sources(a));
+            for (examguard.model.Question q : sources(b)) if (inA.contains(q)) shared++;
+            for (int q = 0; q < n; q++) {
+                if (a.getVariants().get(q).getSource() != b.getVariants().get(q).getSource()) continue;
+                samePos++;
+                if (a.getVariants().get(q).getCorrectAnswer().equals(b.getVariants().get(q).getCorrectAnswer())) sameAnswer++;
+            }
+            copiedScore += a.grade(correctAnswers(b)); // 옆 사람이 다 맞혔고, 그 답 번호를 그대로 옮김
+            ownMax += a.getMaxScore();
+            pairs++;
+        }
+        System.out.printf("응시자마다 문항 %d개, 과목 구성·만점이 모두 같음: %s %s%n", n, shapes.size() == 1 ? "예" : "아니오", shapes);
+        System.out.printf("옆자리 %d쌍 평균: 함께 나온 문항 %.1f개, 같은 번호에 같은 문항 %.1f개, 거기에 정답 번호까지 같음 %.1f개%n",
+                pairs, (double) shared / pairs, (double) samePos / pairs, (double) sameAnswer / pairs);
+        System.out.printf("옆 사람(만점) 답 번호를 통째로 옮기면 평균 %.1f%% 득점 (4지선다 찍기 기대값 25%%)%n", 100.0 * copiedScore / ownMax);
+        if (shapes.size() != 1) throw new AssertionError("응시자마다 과목 구성이나 만점이 다름 " + shapes);
+        if (samePos * 4 > (long) pairs * n) throw new AssertionError("옆자리와 같은 번호에 같은 문항이 너무 많음");
+    }
+
+    private static List<examguard.model.Question> sources(ExamPaper p) {
+        List<examguard.model.Question> l = new ArrayList<>();
+        for (QuestionVariant v : p.getVariants()) l.add(v.getSource());
+        return l;
+    }
+
+    /** "Q2 Q1 Q4(②) ..." 문항 순서와 객관식 정답 번호 */
+    private static String describe(ExamPaper p) {
+        StringBuilder b = new StringBuilder();
+        for (QuestionVariant v : p.getVariants()) {
+            if (b.length() > 0) b.append(' ');
+            b.append(v.getSource().getId());
+            if (v.isMultipleChoice()) b.append('(').append(ExamPaper.CIRCLED[Integer.parseInt(v.getCorrectAnswer()) - 1]).append(')');
+        }
+        return b.toString();
+    }
+
+    private static QuestionVariant byId(ExamPaper p, String id) {
+        for (QuestionVariant v : p.getVariants()) if (v.getSource().getId().equals(id)) return v;
+        throw new AssertionError(id + " 문항이 시험지에 없음");
     }
 
     private static ExamPanel panelFor(ProtectionLayer layer, QuestionVariant v) {
