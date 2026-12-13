@@ -7,7 +7,6 @@ import examguard.bridge.SuspicionSink;
 import examguard.data.AutoSaveStore;
 import examguard.data.Repository;
 import examguard.data.SessionResult;
-import examguard.display.LineRulerLayer;
 import examguard.display.ZeroInfoSpotlightLayer;
 import examguard.display.PlainLayer;
 import examguard.display.ProtectionLayer;
@@ -70,11 +69,23 @@ public class ExamTab extends JPanel {
     private final JSlider radiusSlider = new JSlider(40, 220, 90);
     private final JButton openButton = new JButton("CBT 시험 창 열기");
     private final JCheckBox keyboardBox = new JCheckBox("방향키 이동 허용 (편의 제공)");
+    private final JCheckBox splitBox = new JCheckBox("나란히 보기 (시험 창 + 감독 화면 + 웹캠)", true);
     private final AutoSaveStore autoSave = new AutoSaveStore(Paths.get("data", "autosave"));
     private final JLabel status = new JLabel(" ", SwingConstants.CENTER);
 
     private ProtectionLayer lastLayer;
     private CbtExamFrame examFrame;
+    private SplitView splitView;
+    /** 지금 시험 창을 나란히 보기로 열었는지 */
+    private boolean splitOpen;
+
+    /** 시험 창을 열고 닫을 때 화면 배치를 맡는 쪽 (MainFrame) */
+    interface SplitView {
+        /** 시험 창을 보이기 직전. seat은 1부터 */
+        void opened(CbtExamFrame frame, int seat);
+
+        void closed(boolean submitted);
+    }
 
     public ExamTab(List<Student> roster, ExamGenerator generator, Repository repository, DashboardTab dashboard) {
         this(roster, generator, repository, dashboard, NullSink.INSTANCE);
@@ -94,8 +105,7 @@ public class ExamTab extends JPanel {
         setBorder(new EmptyBorder(10, 10, 10, 10));
 
         studentBox = new JComboBox<>(roster.toArray(new Student[0]));
-        layerBox = new JComboBox<>(new ProtectionLayer[]{new ZeroInfoSpotlightLayer(),
-                new LineRulerLayer(), new PlainLayer()});
+        layerBox = new JComboBox<>(new ProtectionLayer[]{new ZeroInfoSpotlightLayer(), new PlainLayer()});
         layerBox.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index,
@@ -123,10 +133,12 @@ public class ExamTab extends JPanel {
         setup.add(Box.createHorizontalStrut(10));
         setup.add(new JLabel("보이는 원 크기"));
         setup.add(radiusSlider);
+        splitBox.setToolTipText("화면을 나눠 왼쪽에 시험 창, 오른쪽에 감독 화면과 웹캠을 띄웁니다. 웹캠은 크롬이나 엣지 창으로 켜집니다.");
         keyboardBox.setToolTipText("마우스를 쓰기 어려운 수험자(편의 제공 신청자)에게만 켜세요.");
         // 한 줄 FlowLayout은 줄바꿈이 안 돼 좁은 창·고배율 화면에서 버튼이 잘리므로 둘째 줄로 분리
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.add(keyboardBox);
+        actions.add(splitBox);
         actions.add(openButton);
         JPanel top = new JPanel(new GridLayout(0, 1, 0, 6));
         top.add(setup);
@@ -185,6 +197,8 @@ public class ExamTab extends JPanel {
 
         examFrame = new CbtExamFrame(session, lastLayer, radiusSlider.getValue(),
                 dashboard::setCurrentQuestion, this::finish, this::aborted, this::autosave);
+        splitOpen = splitView != null && splitBox.isSelected();
+        if (splitOpen) splitView.opened(examFrame, seatOf(session));
         examFrame.setVisible(true);
         current = session;
         lastSignalMinute = -1;
@@ -217,6 +231,7 @@ public class ExamTab extends JPanel {
         sink.emit(ExamSignal.submitted(seatOf(session), elapsedMinute(session), result));
         examFrame = null;
         setControlsEnabled(true);
+        closeSplit(true);
         status.setText("제출 완료: " + paper.getStudent() + ". 결과는 ② 감독 대시보드에서 볼 수 있습니다.");
     }
 
@@ -233,6 +248,7 @@ public class ExamTab extends JPanel {
         dashboard.sessionAborted();
         examFrame = null;
         setControlsEnabled(true);
+        closeSplit(false);
         status.setText("시험을 중단했습니다. 답안은 제출되지 않고 저장되었으며, 같은 응시자로 다시 열면 이어서 응시할 수 있습니다.");
     }
 
@@ -244,6 +260,16 @@ public class ExamTab extends JPanel {
         if (minute == lastSignalMinute) return;
         lastSignalMinute = minute;
         sink.emit(ExamSignal.window(seatOf(session), minute, session.getSupervisorNotes()));
+    }
+
+    void setSplitView(SplitView v) {
+        splitView = v;
+    }
+
+    private void closeSplit(boolean submitted) {
+        if (!splitOpen) return;
+        splitOpen = false;
+        splitView.closed(submitted);
     }
 
     private void stopSignals() {
@@ -265,6 +291,7 @@ public class ExamTab extends JPanel {
         studentBox.setEnabled(enabled);
         layerBox.setEnabled(enabled);
         keyboardBox.setEnabled(enabled);
+        splitBox.setEnabled(enabled);
         openButton.setEnabled(enabled);
     }
 }

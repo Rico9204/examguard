@@ -22,7 +22,7 @@ public class SpotlightLayer implements ProtectionLayer {
 
     /**
      * 템플릿 메서드: ① 배경(드러나지 않은 부분) → ② 드러낼 모양 → ③ 그 안을 그림 → ④ 테두리.
-     * 하위 클래스는 필요한 단계만 바꾼다 (배경: ZeroInfoSpotlightLayer, 모양: LineRulerLayer).
+     * 하위 클래스는 필요한 단계만 바꾼다 (예: ZeroInfoSpotlightLayer는 배경만 바꾼다).
      */
     @Override
     public void paint(Graphics2D g, RenderContext ctx) {

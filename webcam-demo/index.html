@@ -266,7 +266,7 @@ const canvas = document.getElementById("overlay");
 const ctx = canvas.getContext("2d");
 const statusText = document.getElementById("statusText");
 
-let faceLandmarker, handLandmarker, poseLandmarker, running = false, rafId = null;
+let faceLandmarker, handLandmarker, poseLandmarker, running = false;
 let lastFrameTs = 0;
 const TH = { gazeDeg: 28, gazeSustainMs: 1500, touchSustainMs: 700, seatSustainMs: 3000, multiSustainMs: 500 };
 
@@ -390,6 +390,7 @@ function draw(faces, hands, primaryIdx){
   }));
 }
 
+let loopTimer = null;
 async function loop(){
   if (!running) return;
   const now = performance.now();
@@ -402,7 +403,29 @@ async function loop(){
     const bodyThere = faceRes.faceLandmarks.length > 0 || shouldersVisible(poseLandmarker.detectForVideo(video, now));
     processFrame(faceRes, handRes, bodyThere, dt);
   } catch (e) { /* 모델 추론 중 일시 오류는 다음 프레임에서 재시도 */ }
-  rafId = requestAnimationFrame(loop);
+  if (SENSOR) pushFrame();
+  // requestAnimationFrame으로 돌리면 인식이 매 프레임 메인 스레드를 다 차지해 화면 전송이 밀리고(초당 1장),
+  // 창을 최소화하면 아예 멈춘다. 그래서 짧은 타이머로 쉬는 틈을 두며 돈다
+  loopTimer = setTimeout(loop, 15);
+}
+
+// ---- 시험 앱(Swing) 화면으로 카메라 화면 보내기: ?sensor 로 열렸을 때만. 이 컴퓨터(localhost) 밖으로는 나가지 않는다 ----
+const SENSOR = location.search.includes("sensor");
+// OffscreenCanvas로 인코딩한다: 보통 canvas.toBlob은 크롬이 한가할 때까지 미뤄서, 인식이 매 프레임 도는 동안 초당 1장밖에 못 보냈다
+const shot = new OffscreenCanvas(480, 360);
+const shotCtx = shot.getContext("2d");
+let frameBusy = false, frameAt = 0;
+function pushFrame(){
+  const t = performance.now();
+  if (frameBusy || t - frameAt < 120 || !video.videoWidth) return; // 초당 약 8장
+  frameAt = t; frameBusy = true;
+  // 화면에 보이는 그대로(좌우 반전) 영상과 인식 표시를 한 장에 합친다
+  shotCtx.setTransform(-1, 0, 0, 1, shot.width, 0);
+  shotCtx.drawImage(video, 0, 0, shot.width, shot.height);
+  shotCtx.drawImage(canvas, 0, 0, shot.width, shot.height);
+  shot.convertToBlob({ type:"image/jpeg", quality:0.7 })
+    .then(b => fetch("/frame", { method:"POST", headers:{ "Content-Type":"image/jpeg" }, body:b }))
+    .catch(() => {}).finally(() => { frameBusy = false; });
 }
 
 const sourceSel = document.getElementById("sourceSel");
@@ -443,7 +466,7 @@ btnStart.addEventListener("click", async () => {
     canvas.width = video.videoWidth; canvas.height = video.videoHeight;
     running = true; lastFrameTs = 0;
     restartWindowTimer(Number(document.getElementById("windowSel").value));
-    rafId = requestAnimationFrame(loop);
+    loop();
     btnStop.disabled = false;
     sourceSel.disabled = true; videoFileInput.disabled = true;
     statusText.textContent = "감지 중입니다.";
@@ -456,7 +479,7 @@ btnStart.addEventListener("click", async () => {
 document.getElementById("btnStop").addEventListener("click", () => {
   running = false;
   clearWindow();
-  if (rafId) cancelAnimationFrame(rafId);
+  if (loopTimer) clearTimeout(loopTimer);
   if (commitTimer) clearInterval(commitTimer);
   const stream = video.srcObject;
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -474,7 +497,14 @@ for (const key of ["GAZE","TOUCH","SEAT","MULTI"]){
 }
 
 restartWindowTimer(Number(document.getElementById("windowSel").value));
-resetScore(); // 새로 열면 점수를 처음부터 시작한다
+// 시험 앱이 연 창(?sensor)은 좌석을 시험 앱이 정하므로, 그 좌석의 응시 기록까지 지우지 않게 초기화하지 않는다
+if (!SENSOR) resetScore(); // 새로 열면 점수를 처음부터 시작한다
+// 시험 앱의 [나란히 보기]가 연 창(?auto): 시연용 15초 집계로 카메라를 바로 켠다
+if (location.search.includes("auto")) {
+  document.getElementById("windowSel").value = "15000";
+  restartWindowTimer(15000);
+  btnStart.click();
+}
 </script>
 </body>
 </html>

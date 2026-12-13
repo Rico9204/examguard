@@ -1,7 +1,6 @@
 package examguard.ui.cbt;
 
 import examguard.display.ExamPanel;
-import examguard.display.LineRulerLayer;
 import examguard.display.ZeroInfoSpotlightLayer;
 import examguard.display.ProtectionLayer;
 import examguard.exam.ExamSession;
@@ -15,7 +14,6 @@ import javax.swing.ButtonGroup;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import javax.swing.JFrame;
@@ -235,10 +233,24 @@ public class CbtExamFrame extends JFrame {
         titleBar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(CbtStyle.LINE), BorderFactory.createEmptyBorder(8, 12, 8, 12)));
         titleBar.add(questionTitle, BorderLayout.WEST);
-        titleBar.add(CbtStyle.label(session.isKeyboardMode()
+        JLabel hint = CbtStyle.label(session.isKeyboardMode()
                 ? "마우스를 올린 부분만 보입니다 · 방향키로도 옮길 수 있습니다"
                 : "마우스를 올린 부분만 보입니다",
-                Font.PLAIN, 13, CbtStyle.MUTED), BorderLayout.EAST);
+                Font.PLAIN, 13, CbtStyle.MUTED);
+        titleBar.add(hint, BorderLayout.EAST);
+        // 창이 좁으면(나란히 보기) 문제 제목과 겹치므로 안내 글을 숨긴다. 같은 내용이 시작 전 안내사항에도 있다
+        Runnable fitHint = () -> {
+            java.awt.Insets in = titleBar.getInsets();
+            int room = titleBar.getWidth() - in.left - in.right;
+            hint.setVisible(questionTitle.getPreferredSize().width + 24 + hint.getPreferredSize().width <= room);
+        };
+        titleBar.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                fitHint.run();
+            }
+        });
+        questionTitle.addPropertyChangeListener("text", e -> fitHint.run()); // 문제마다 제목 길이가 다르다
         question.add(titleBar, BorderLayout.NORTH);
 
         JScrollPane scroll = new JScrollPane(examPanel,
@@ -326,19 +338,6 @@ public class CbtExamFrame extends JFrame {
         }
         left.add(Box.createHorizontalStrut(18));
         left.add(CbtStyle.label("보호 방식: " + layer.getName(), Font.PLAIN, 13, CbtStyle.MUTED));
-        if (layer instanceof ZeroInfoSpotlightLayer) {
-            // 부분 표시 2가지를 시험 중에 바꿔 가며 비교 (정보 없는 원 / 줄 단위)
-            ProtectionLayer[] modes = {
-                    layer.getClass() == ZeroInfoSpotlightLayer.class ? layer : new ZeroInfoSpotlightLayer(),
-                    layer instanceof LineRulerLayer ? layer : new LineRulerLayer()};
-            String[] modeNames = {"원", "한 줄"};
-            JComboBox<String> compare = new JComboBox<>(modeNames);
-            for (int i = 0; i < modes.length; i++) if (modes[i] == layer) compare.setSelectedIndex(i);
-            compare.setFont(CbtStyle.font(Font.PLAIN, 13));
-            compare.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-            compare.addActionListener(e -> examPanel.setLayer(modes[compare.getSelectedIndex()]));
-            left.add(group("표시 비교", compare, null)); // 이름과 상자를 묶어 줄이 바뀌어도 함께 움직이게
-        }
         if (layer.isAnimated()) { // 깜빡이는 화면의 탈출구 (광과민성·피로)
             JButton off = CbtStyle.button("깜빡임 끄기 (F2)", Color.WHITE, CbtStyle.INK);
             off.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
@@ -374,20 +373,6 @@ public class CbtExamFrame extends JFrame {
         rows.add(bar);
         if (settings.getComponentCount() > 0) rows.add(settings);
         return rows;
-    }
-
-    /** 실험 설정 한 칸: "이름 [조절기] 값"을 붙여서 줄이 바뀌어도 함께 움직이게 */
-    private static JPanel group(String name, JComponent control, JLabel value) {
-        JPanel g = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        g.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0)); // 앞 요소와 떨어뜨려 한 묶음으로 보이게
-        g.setOpaque(false);
-        g.add(CbtStyle.label(name, Font.PLAIN, 13, CbtStyle.MUTED));
-        g.add(control);
-        if (value != null) {
-            value.setPreferredSize(new Dimension(42, value.getPreferredSize().height)); // 값 글자 수가 바뀌어도 폭 고정
-            g.add(value);
-        }
-        return g;
     }
 
     private JComponent omrPanel() {

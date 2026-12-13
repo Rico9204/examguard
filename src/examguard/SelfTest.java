@@ -4,7 +4,6 @@ import examguard.bridge.ExamSignal;
 import examguard.bridge.HttpSuspicionSink;
 import examguard.bridge.NullSink;
 import examguard.display.ExamPanel;
-import examguard.display.LineRulerLayer;
 import examguard.display.ZeroInfoSpotlightLayer;
 import examguard.display.PlainLayer;
 import examguard.display.ProtectionLayer;
@@ -97,7 +96,7 @@ public class SelfTest {
         System.out.printf("문제 1 정답 0(나머지 없음): %d명, 문제 2 할인율이 5의 배수가 아님: %d명 (둘 다 0이어야 정상)%n",
                 zeroRemainder, oddDiscount);
 
-        System.out.println("\n== 5. 부분 표시 비교: 원(줄) 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
+        System.out.println("\n== 5. 부분 표시 비교: 원 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
         outsideInfoCheck(gen.generate(roster.get(0)).getVariants().get(2));
 
         System.out.println("\n== 6. 감독 서버 연동 (bridge): 신호 형식과 전송 ==");
@@ -112,8 +111,8 @@ public class SelfTest {
             ExamPaper paper = gen.generate(roster.get(0));
             QuestionVariant v = paper.getVariants().get(2);
             ProtectionLayer[] layers = {new PlainLayer(), new SpotlightLayer(),
-                    new ZeroInfoSpotlightLayer(), new LineRulerLayer()};
-            String[] names = {"plain", "spotlight", "zeroinfo", "linemode"};
+                    new ZeroInfoSpotlightLayer()};
+            String[] names = {"plain", "spotlight", "zeroinfo"};
             for (int i = 0; i < layers.length; i++) {
                 ExamPanel panel = new ExamPanel();
                 panel.setLayer(layers[i]);
@@ -128,7 +127,7 @@ public class SelfTest {
     }
 
     /**
-     * 원(줄)을 맨 아래에 두고, 위쪽 글줄들(원 밖)에 글자 정보가 얼마나 남는지 잰다.
+     * 원을 맨 아래에 두고, 위쪽 글줄들(원 밖)에 글자 정보가 얼마나 남는지 잰다.
      * 측정 영역 = 각 글줄의 안쪽(가장자리에서 4px 이상 떨어진 곳). 가장자리를 빼야 "줄 위치(막대 테두리)"가 아니라
      * 글자 모양 정보만 본다. 밝기 그대로의 상관과 세부(픽셀 - 7×7 평균) 상관을 함께 본다.
      * 흐린 원은 흐림 커널을 알고 있으므로(상자 흐림 2회) Richardson-Lucy 디블러로 되돌려 본다 (공격자 시나리오).
@@ -137,16 +136,16 @@ public class SelfTest {
         ExamPanel ref = panelFor(new PlainLayer(), v);
         java.awt.image.BufferedImage plain = ref.snapshot(null, 0);
         int w = plain.getWidth(), h = plain.getHeight();
-        Point at = new Point(w / 2, h - 20); // 원·줄을 맨 아래에 두어 위쪽 글줄이 모두 원 밖
+        Point at = new Point(w / 2, h - 20); // 원을 맨 아래에 두어 위쪽 글줄이 모두 원 밖
         boolean[] mask = new boolean[w * h];
         for (int[] l : ZeroInfoSpotlightLayer.detectLines(plain)) {
-            if (l[1] > h - 60) continue; // 원(줄)이 걸리는 아래쪽 줄은 제외
+            if (l[1] > h - 60) continue; // 원이 걸리는 아래쪽 줄은 제외
             for (int y = l[0] + 4; y <= l[1] - 4; y++) for (int x = l[2] + 4; x <= l[3] - 4; x++) mask[y * w + x] = true;
         }
         double[] p0 = gray(plain), d0 = detail(p0, w, h);
 
-        ProtectionLayer[] layers = {new SpotlightLayer(), new ZeroInfoSpotlightLayer(), new LineRulerLayer()};
-        String[] names = {"흐린 원", "정보 없는 원", "줄 단위"};
+        ProtectionLayer[] layers = {new SpotlightLayer(), new ZeroInfoSpotlightLayer()};
+        String[] names = {"흐린 원", "정보 없는 원"};
         for (int i = 0; i < layers.length; i++) {
             ExamPanel p = panelFor(layers[i], v);
             double[] g = gray(p.snapshot(at, 0));
@@ -164,7 +163,7 @@ public class SelfTest {
         }
         ref.clear();
         System.out.println("  (흐린 원: 눈으로는 못 읽고 단순 디블러로도 복원 안 되지만 통계적으로 정보가 남음 → '완벽'은 증명 불가."
-                + " 정보 없는 원·줄 단위: 원 밖 정보 0 → 사진 한 장엔 원(줄) 안만 담김을 증명 가능)");
+                + " 정보 없는 원: 원 밖 정보 0 → 사진 한 장엔 원 안만 담김을 증명 가능)");
     }
 
     private static double[] gray(java.awt.image.BufferedImage img) {

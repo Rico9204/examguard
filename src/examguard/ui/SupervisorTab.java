@@ -6,7 +6,6 @@ import examguard.ui.cbt.CbtStyle;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -20,10 +19,6 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -41,7 +36,7 @@ final class SupervisorTab extends JPanel {
     private static final int ROWS = LiveSeats.ROOM_ROWS, COLS = LiveSeats.ROOM_COLS;
     private static final Map<String, String> ACTIONS = Map.of("confirm", "현장 확인", "clear", "이상 없음", "keep", "증거 보존");
 
-    private final SeatMap map = new SeatMap();
+    private final SeatGrid map = new SeatGrid(64, 48, this::select);
     private final DefaultTableModel model = new DefaultTableModel(new String[]{"좌석", "점수", "상태", "출처", "처리"}, 0) {
         @Override
         public boolean isCellEditable(int r, int c) {
@@ -105,6 +100,7 @@ final class SupervisorTab extends JPanel {
         split.setBorder(null);
         add(split, BorderLayout.CENTER);
 
+        map.setMark(i -> done.containsKey(i) ? ACTIONS.get(done.get(i)).substring(0, 1) : null); // 처리한 좌석은 처리 이름 첫 글자
         new Timer(1000, e -> refresh()).start();
         refresh();
     }
@@ -174,52 +170,13 @@ final class SupervisorTab extends JPanel {
             if (v.seat() == selected) keepRow = i;
         }
         if (keepRow >= 0) table.getSelectionModel().setSelectionInterval(keepRow, keepRow);
-        map.repaint();
+        map.show(views, selected);
         LiveSeats.View sel = views.stream().filter(v -> v.seat() == selected).findFirst().orElse(null);
         if (sel == null) {
             detail.show(null, selected < 0 ? "좌석이나 목록을 누르면 근거가 나옵니다" : (selected + 1) + "번 좌석: 신호 없음");
         } else {
             String st = sel.submitted() ? "답안 제출 완료" : sel.exam() && sel.minute() >= 0 ? "응시 중 " + sel.minute() + "분" : "";
             detail.show(sel.score(), (sel.seat() + 1) + "번 좌석 · " + (st.isEmpty() ? "" : st + " · ") + (sel.ageSec() > 3 ? "마지막 수신 " + sel.ageSec() + "초 전" : "수신 중"));
-        }
-    }
-
-    /** 시험장 좌석 격자. 신호가 있는 좌석만 점수 색으로 칠한다. */
-    private final class SeatMap extends JComponent {
-        SeatMap() {
-            setPreferredSize(new Dimension(COLS * 64, ROWS * 48));
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mousePressed(MouseEvent e) {
-                    int c = e.getX() * COLS / getWidth(), r = e.getY() * ROWS / getHeight();
-                    if (c < COLS && r < ROWS) select(r * COLS + c);
-                }
-            });
-        }
-
-        @Override
-        protected void paintComponent(Graphics g0) {
-            Graphics2D g = (Graphics2D) g0.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setFont(CbtStyle.font(Font.PLAIN, 13));
-            int w = getWidth() / COLS, h = getHeight() / ROWS;
-            Map<Integer, LiveSeats.View> by = new HashMap<>();
-            for (LiveSeats.View v : views) by.put(v.seat(), v);
-            for (int i = 0; i < ROWS * COLS; i++) {
-                int x = (i % COLS) * w, y = (i / COLS) * h;
-                LiveSeats.View v = by.get(i);
-                g.setColor(v == null ? new Color(244, 246, 249) : ScoreView.bandColor(v.score().total()));
-                g.fillRoundRect(x + 2, y + 2, w - 4, h - 4, 6, 6);
-                g.setColor(i == selected ? CbtStyle.NAVY : v == null ? CbtStyle.LINE : CbtStyle.MUTED);
-                g.setStroke(new java.awt.BasicStroke(i == selected ? 3 : 1));
-                g.drawRoundRect(x + 2, y + 2, w - 4, h - 4, 6, 6);
-                g.setColor(CbtStyle.INK);
-                // 좌석 번호는 항상 보이고, 실시간 좌석은 굵게, 처리한 좌석은 처리 이름 첫 글자를 덧붙인다
-                g.setFont(CbtStyle.font(v != null ? Font.BOLD : Font.PLAIN, 13));
-                String t = (i + 1) + (done.containsKey(i) ? " " + ACTIONS.get(done.get(i)).substring(0, 1) : "");
-                g.drawString(t, x + (w - g.getFontMetrics().stringWidth(t)) / 2, y + h / 2 + 4);
-            }
-            g.dispose();
         }
     }
 }
