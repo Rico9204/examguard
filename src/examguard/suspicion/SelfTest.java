@@ -56,40 +56,36 @@ public final class SelfTest {
         check("실시간: 두 행동이 겹쳐 반복되면 우선 확인", live(set(T, G), set(T, G), set(T, G)).equals("-0.67 4.16 6.23"));
 
         // examguard 연동: 보내는 쪽(bridge.ExamSignal) JSON을 받는 쪽이 그대로 읽어 점수에 넣는다
-        var sent = new examguard.bridge.ExamSignal(7, 3, java.util.Map.of(examguard.bridge.ExamSignal.SWEEP, 0.81),
-                java.util.List.of("깜빡임 끄기 \"F2\" 사용"), false);
+        var sent = new examguard.bridge.ExamSignal(7, 3, java.util.Map.of(examguard.bridge.ExamSignal.COPY, 1.0),
+                java.util.List.of("깜빡임 끄기 \"F2\" 사용"), true);
         ExamSignalMessage m = ExamSignalMessage.parse(sent.toJson());
-        check("연동: examguard JSON 해석 (좌석·분·신호·참고)", m.seat() == 7 && m.t() == 3 && m.signals().get("SWEEP") == 0.81
-                && m.flags().equals(java.util.List.of("깜빡임 끄기 \"F2\" 사용")) && !m.isFinal());
-        check("연동: 신호 이름이 양쪽에서 같음", examguard.bridge.ExamSignal.SWEEP.equals(LiveScore.Signal.SWEEP.name())
-                && examguard.bridge.ExamSignal.COPY.equals(LiveScore.Signal.COPY.name()));
+        check("연동: examguard JSON 해석 (좌석·분·신호·참고)", m.seat() == 7 && m.t() == 3 && m.signals().get("COPY") == 1.0
+                && m.flags().equals(java.util.List.of("깜빡임 끄기 \"F2\" 사용")) && m.isFinal());
+        check("연동: 신호 이름이 양쪽에서 같음", examguard.bridge.ExamSignal.COPY.equals(LiveScore.Signal.COPY.name()));
         boolean rejected = false;
         try { ExamSignalMessage.parse("{\"seat\":\"7\"}"); } catch (IllegalArgumentException ex) { rejected = true; }
         check("연동: 형식이 틀린 신호는 거절", rejected);
 
         LiveScore ls = new LiveScore();
-        ls.observe(LiveScore.Signal.SWEEP, 0.81);
-        double afterSweep = ls.total();
+        ls.observe(LiveScore.Signal.COPY, 1.0);
+        double afterCopy = ls.total();
         ls.window(set()); // 웹캠 창에 아무것도 없어도 examguard 신호는 깎이지 않아야 한다
-        check("연동: 궤적 신호가 점수를 올림", afterSweep > Mathx.logit(LiveScore.PRIOR));
-        check("연동: 웹캠 빈 창이 examguard 신호를 깎지 않음", Math.abs(ls.total() - afterSweep) < 1e-9);
+        check("연동: 베끼기 신호가 점수를 올림", afterCopy > Mathx.logit(LiveScore.PRIOR));
+        check("연동: 웹캠 빈 창이 examguard 신호를 깎지 않음", Math.abs(ls.total() - afterCopy) < 1e-9);
         ls.note("깜빡임 끄기 \"F2\" 사용"); ls.note("깜빡임 끄기 \"F2\" 사용");
         check("연동: 같은 참고 사항은 한 번만, JSON 이스케이프", ls.liveJson(6).split("\\[참고\\]", -1).length == 2
                 && ls.liveJson(6).contains("\\\"F2\\\""));
         check("연동: Content-Type에 charset이 붙어도 JSON으로 인정", DemoServer.isJson("application/json; charset=utf-8")
                 && !DemoServer.isJson("text/plain"));
 
-        // 궤적 점수 변환: examguard.SelfTest 3번의 읽기(8~15점)·훑기(56~80점) 점수로 서버 쪽 증거 방향 확인
-        var sw = LiveScore.Signal.SWEEP;
-        boolean readersNotUp = true, sweepersUp = true;
-        for (int total : new int[]{8, 9, 10, 15, 39}) readersNotUp &= ScoreEngine.llr(examguard.bridge.ExamSignal.sweepStrength(total), sw.p1, sw.p0) <= 0;
-        for (int total : new int[]{56, 75, 77, 80}) sweepersUp &= ScoreEngine.llr(examguard.bridge.ExamSignal.sweepStrength(total), sw.p1, sw.p0) > 0;
-        check("연동: 정상 읽기 궤적 점수는 의심을 올리지 않음", readersNotUp);
-        check("연동: 훑기 궤적 점수는 의심을 올림", sweepersUp);
+        // 예전 클라이언트가 보내는 SWEEP(제거된 궤적 신호)는 점수에 들어가지 않아야 한다
+        LiveSeats legacy = new LiveSeats(90_000);
+        legacy.applyExam(ExamSignalMessage.parse("{\"seat\":3,\"t\":0,\"signals\":{\"SWEEP\":1}}"), 1_000);
+        check("연동: 제거된 SWEEP 신호는 무시", legacy.json(1_000).contains("\"total\":-3.8918"));
 
         // 여러 좌석 실시간: 응시자 PC 여러 대 + 웹캠 1대
         LiveSeats seats = new LiveSeats(90_000);
-        seats.applyExam(ExamSignalMessage.parse("{\"seat\":7,\"t\":0,\"signals\":{\"SWEEP\":0.9}}"), 1_000);
+        seats.applyExam(ExamSignalMessage.parse("{\"seat\":7,\"t\":0,\"signals\":{\"COPY\":1}}"), 1_000);
         seats.applyExam(ExamSignalMessage.parse("{\"seat\":12,\"t\":0,\"signals\":{}}"), 1_000);
         String j = seats.json(2_000);
         check("좌석: 응시자 두 명이 각자 좌석으로 (점수 섞이지 않음)", seats.visibleCount(2_000) == 2

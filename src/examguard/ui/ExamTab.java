@@ -1,10 +1,6 @@
 package examguard.ui;
 
 import examguard.analysis.ReviewAdvisor;
-import examguard.analysis.Sample;
-import examguard.analysis.SuspicionReport;
-import examguard.analysis.SuspicionScorer;
-import examguard.analysis.TrajectoryRecorder;
 import examguard.bridge.ExamSignal;
 import examguard.bridge.NullSink;
 import examguard.bridge.SuspicionSink;
@@ -60,8 +56,6 @@ public class ExamTab extends JPanel {
     private final ExamGenerator generator;
     /** 베끼기 탐지(AnswerCheck)용 명단 전체 시험지 — 같은 시드라 다시 만들어도 동일하다 */
     private final List<ExamPaper> allPapers;
-    private final TrajectoryRecorder recorder;
-    private final SuspicionScorer scorer;
     private final Repository repository;
     private final DashboardTab dashboard;
     /** 감독 서버 연동 출구. 기본 NullSink = 단독 실행 */
@@ -82,20 +76,17 @@ public class ExamTab extends JPanel {
     private ProtectionLayer lastLayer;
     private CbtExamFrame examFrame;
 
-    public ExamTab(List<Student> roster, ExamGenerator generator, TrajectoryRecorder recorder,
-                   SuspicionScorer scorer, Repository repository, DashboardTab dashboard) {
-        this(roster, generator, recorder, scorer, repository, dashboard, NullSink.INSTANCE);
+    public ExamTab(List<Student> roster, ExamGenerator generator, Repository repository, DashboardTab dashboard) {
+        this(roster, generator, repository, dashboard, NullSink.INSTANCE);
     }
 
-    public ExamTab(List<Student> roster, ExamGenerator generator, TrajectoryRecorder recorder,
-                   SuspicionScorer scorer, Repository repository, DashboardTab dashboard, SuspicionSink sink) {
+    public ExamTab(List<Student> roster, ExamGenerator generator, Repository repository, DashboardTab dashboard,
+                   SuspicionSink sink) {
         this.generator = generator;
         this.sink = sink;
         List<ExamPaper> papers = new java.util.ArrayList<>();
         for (Student s : roster) papers.add(generator.generate(s));
         this.allPapers = papers;
-        this.recorder = recorder;
-        this.scorer = scorer;
         this.repository = repository;
         this.dashboard = dashboard;
 
@@ -147,7 +138,7 @@ public class ExamTab extends JPanel {
                 + "<p>응시자와 보호 방식을 고른 뒤 <b>CBT 시험 창 열기</b>를 누르세요.</p><br>"
                 + "<p>새 창에서 실제 CBT 시험장과 같은 순서로 진행됩니다.<br>"
                 + "수험자 정보 확인 → 안내사항 → 문제 풀이 → 답안 제출</p><br>"
-                + "<p style='color:gray'>시험 중 마우스 궤적은 감독 대시보드(②)에서 실시간으로 분석됩니다.<br>"
+                + "<p style='color:gray'>진행 상황과 제출 결과는 감독 대시보드(②)에서 확인합니다.<br>"
                 + "모니터가 두 대라면 시험 창과 대시보드를 나란히 띄워 시연하세요.</p>"
                 + "</div></html>", SwingConstants.CENTER);
         add(guide, BorderLayout.CENTER);
@@ -191,15 +182,10 @@ public class ExamTab extends JPanel {
                     "이어서 응시", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (ok == JOptionPane.YES_OPTION) session.restore(saved.answers, saved.elapsedSeconds, saved.timeSpentMs);
             else autoSave.delete(student.getStudentNo());
-            recorder.clear();
-            // 이어서 응시하면 중단 전 궤적도 이어 붙인다 (창을 닫아 기록을 지우는 우회로 차단)
-            if (ok == JOptionPane.YES_OPTION) recorder.addAll(saved.samples);
-        } else {
-            recorder.clear();
         }
         dashboard.sessionStarted(student, paper.getVariants().size());
 
-        examFrame = new CbtExamFrame(session, lastLayer, radiusSlider.getValue(), recorder,
+        examFrame = new CbtExamFrame(session, lastLayer, radiusSlider.getValue(),
                 dashboard::setCurrentQuestion, this::finish, this::aborted, this::autosave);
         examFrame.setVisible(true);
         current = session;
@@ -212,15 +198,13 @@ public class ExamTab extends JPanel {
     /** CBT 창에서 답안을 제출하면 호출된다: 채점, 분석, 저장, 대시보드 표시 */
     private void finish(ExamSession session) {
         ExamPaper paper = session.getPaper();
-        List<Sample> samples = recorder.snapshot();
-        SuspicionReport report = scorer.evaluate(samples, recorder.getAreaWidth(), recorder.getAreaHeight());
         int score = paper.grade(session.getAnswers());
         List<String> foreign = AnswerCheck.findForeignAnswers(paper, session.getAnswers(), allPapers);
         long[] times = session.getTimeSpentMs();
-        List<String> flags = new java.util.ArrayList<>(ReviewAdvisor.advise(paper, session.getAnswers(), times, report,
+        List<String> flags = new java.util.ArrayList<>(ReviewAdvisor.advise(paper, session.getAnswers(), times,
                 foreign, session.isKeyboardMode()));
         flags.addAll(session.getSupervisorNotes()); // 깜빡임 끄기 사용 시각 등
-        SessionResult result = new SessionResult(paper, session.getAnswers(), score, samples, report, foreign,
+        SessionResult result = new SessionResult(paper, session.getAnswers(), score, foreign,
                 flags, times, session.isKeyboardMode(), session.getStartedAt(), System.currentTimeMillis());
         autoSave.delete(paper.getStudent().getStudentNo());
 
@@ -240,7 +224,7 @@ public class ExamTab extends JPanel {
 
     private void autosave(ExamSession session) {
         try {
-            autoSave.save(session, recorder.snapshot());
+            autoSave.save(session);
         } catch (IOException ex) {
             System.err.println("[임시 저장 실패] " + ex.getMessage());
         }
@@ -254,15 +238,14 @@ public class ExamTab extends JPanel {
         status.setText("시험이 중단되었습니다 (답안 미제출, 임시 저장됨 — 같은 수험자로 다시 열면 이어서 응시).");
     }
 
-    /** 시험 시작 직후와 매 분: 지금까지의 궤적 점수를 감독 서버로 보낸다 (판정 아님, 신호만) */
+    /** 시험 시작 직후와 매 분: 좌석 유지와 응시 중 사건 기록을 감독 서버로 보낸다 (판정 아님, 신호만) */
     private void emitWindow() {
         ExamSession session = current;
         if (session == null || !session.isStarted()) return; // 안내 화면 단계는 건너뜀
         int minute = elapsedMinute(session);
         if (minute == lastSignalMinute) return;
         lastSignalMinute = minute;
-        SuspicionReport report = scorer.evaluate(recorder.snapshot(), recorder.getAreaWidth(), recorder.getAreaHeight());
-        sink.emit(ExamSignal.window(seatOf(session), minute, report, session.getSupervisorNotes()));
+        sink.emit(ExamSignal.window(seatOf(session), minute, session.getSupervisorNotes()));
     }
 
     private void stopSignals() {

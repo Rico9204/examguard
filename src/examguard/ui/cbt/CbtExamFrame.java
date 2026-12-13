@@ -1,6 +1,5 @@
 package examguard.ui.cbt;
 
-import examguard.analysis.TrajectoryRecorder;
 import examguard.display.ExamPanel;
 import examguard.display.LineRulerLayer;
 import examguard.display.ZeroInfoSpotlightLayer;
@@ -96,7 +95,7 @@ public class CbtExamFrame extends JFrame {
     private long restUntilMs;    // 0이 아니면 눈 휴식 중
     private boolean flickerOff;  // 깜빡임 끄기(F2) 사용
 
-    public CbtExamFrame(ExamSession session, ProtectionLayer layer, int radius, TrajectoryRecorder recorder,
+    public CbtExamFrame(ExamSession session, ProtectionLayer layer, int radius,
                         IntConsumer onQuestionChanged, Consumer<ExamSession> onSubmit, Runnable onAbort,
                         Consumer<ExamSession> autosaver) {
         super("CBT 시험 - " + session.getPaper().getStudent().getName());
@@ -107,7 +106,7 @@ public class CbtExamFrame extends JFrame {
         this.onAbort = onAbort;
         this.autosaver = autosaver;
 
-        examPanel = new ExamPanel(recorder);
+        examPanel = new ExamPanel();
         // 유출 추적: 수험번호 대신 불투명 코드를 화면에 대각선 워터마크(3줄)로 찍는다 (보여지는 원/줄 영역은 제외).
         // 촬영본에 수험번호가 그대로 남지 않게 하고, 관리자는 명단을 같은 방식으로 해시해 코드→응시자를 역조회한다.
         examPanel.setWatermark("ID " + examineeCode(session.getPaper().getStudent().getStudentNo()), "examguard CBT");

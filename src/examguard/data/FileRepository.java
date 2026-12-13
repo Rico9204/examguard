@@ -1,8 +1,5 @@
 package examguard.data;
 
-import examguard.analysis.RuleResult;
-import examguard.analysis.Sample;
-import examguard.analysis.SuspicionReport;
 import examguard.model.ExamPaper;
 import examguard.model.QuestionVariant;
 
@@ -16,11 +13,10 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 결과를 폴더에 평문 파일로 저장한다. 한 번 제출하면 세 파일이 생긴다 (이름 앞부분: 학번_제출시각).
+ * 결과를 폴더에 평문 파일로 저장한다. 한 번 제출하면 두 파일이 생긴다 (이름 앞부분: 학번_제출시각).
  * <ul>
- *   <li>{@code _summary.txt}: 사람이 읽는 요약 (점수, 의심 점수, 확인 권장 항목)</li>
+ *   <li>{@code _summary.txt}: 사람이 읽는 요약 (점수, 확인 권장 항목)</li>
  *   <li>{@code _answers.csv}: 문항별 답·정오·머문 시간 — TimeCalibration이 읽는다</li>
- *   <li>{@code _trajectory.csv}: 이동 궤적 — 판정 기준을 다시 맞출 때 쓴다</li>
  * </ul>
  * 프로토타입이라 암호화·익명화는 하지 않는다 (README "알려진 한계" 참고).
  */
@@ -42,7 +38,6 @@ public class FileRepository implements Repository {
         Path summary = dir.resolve(base + "_summary.txt");
         Files.write(summary, summaryLines(r), StandardCharsets.UTF_8);
         Files.write(dir.resolve(base + "_answers.csv"), answerLines(r), StandardCharsets.UTF_8);
-        Files.write(dir.resolve(base + "_trajectory.csv"), trajectoryLines(r.getSamples()), StandardCharsets.UTF_8);
         return summary.toAbsolutePath();
     }
 
@@ -63,32 +58,14 @@ public class FileRepository implements Repository {
         return lines;
     }
 
-    /** 머리글 + "시각(ms),x,y,문항(0부터),반경,입력 종류" */
-    static List<String> trajectoryLines(List<Sample> samples) {
-        List<String> lines = new ArrayList<>(samples.size() + 1);
-        lines.add("time_ms,x,y,question,radius,source");
-        for (Sample s : samples) {
-            lines.add(s.getTime() + "," + s.getX() + "," + s.getY() + "," + s.getQuestion() + ","
-                    + s.getRadius() + "," + s.getSource());
-        }
-        return lines;
-    }
-
     private static List<String> summaryLines(SessionResult r) {
         ExamPaper p = r.getPaper();
-        SuspicionReport rep = r.getReport();
         SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         List<String> lines = new ArrayList<>();
         lines.add("응시자: " + p.getStudent() + (r.isKeyboardMode() ? "  [편의 제공 모드]" : ""));
         lines.add("시작: " + (r.getStartedAt() > 0 ? fmt.format(new Date(r.getStartedAt())) : "-")
                 + "  ·  제출: " + fmt.format(new Date(r.getSubmittedAt())));
         lines.add("점수: " + r.getScore() + " / " + p.getMaxScore());
-        lines.add("");
-        lines.add("녹화 시도 의심 점수: " + (rep.isSufficient() ? rep.getTotal() + "점 (" + rep.getLevel() + ")" : "데이터 부족")
-                + "  ·  " + rep.getInputSummary());
-        for (RuleResult rr : rep.getResults()) {
-            lines.add(String.format("  - %s: %d점  %s", rr.getRuleName(), Math.round(rr.getScore() * 100), rr.getDetail()));
-        }
         lines.add("");
         lines.add("감독관 확인 권장 (판정 아님):");
         if (r.getReviewFlags().isEmpty()) lines.add("  특이사항 없음");
@@ -107,8 +84,6 @@ public class FileRepository implements Repository {
             lines.add(String.format("  %d번  답 %s (%s)  정답 %s  %d초", i + 1, a == null ? "없음" : a,
                     a == null ? "-" : ok ? "O" : "X", p.answerLabel(i), i < times.length ? times[i] / 1000 : 0));
         }
-        lines.add("");
-        lines.add("궤적 " + r.getSamples().size() + "점 (같은 이름의 _trajectory.csv)");
         return lines;
     }
 

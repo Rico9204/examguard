@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * examguard 응시 클라이언트(examguard.bridge.HttpSuspicionSink)가 보내는 신호 1건을 읽는다.
- *   {"seat":7,"t":3,"signals":{"SWEEP":0.81,"COPY":0.0},"flags":["..."],"final":false}
+ *   {"seat":7,"t":3,"signals":{"COPY":1.0},"flags":["..."],"final":true}
  * 보내는 쪽 형식은 examguard.bridge.ExamSignal#toJson. 외부 라이브러리 없이 이 형식에 필요한 만큼만 JSON을 읽는다
  * (객체·배열·문자열·숫자·true/false/null). 형식이 틀리면 IllegalArgumentException.
  */

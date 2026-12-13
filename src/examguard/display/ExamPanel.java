@@ -1,7 +1,5 @@
 package examguard.display;
 
-import examguard.analysis.Sample;
-import examguard.analysis.TrajectoryRecorder;
 import examguard.model.QuestionVariant;
 
 import javax.swing.AbstractAction;
@@ -25,12 +23,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 
-/** 시험 문제를 보호 레이어를 통해 그리고, 마우스·방향키 이동을 궤적으로 기록한다. */
+/** 시험 문제를 보호 레이어를 통해 그리고, 마우스·방향키 위치에 맞춰 보이는 곳을 옮긴다. */
 public class ExamPanel extends JPanel {
     public static final int CONTENT_WIDTH = 760;
     private static final int KEY_STEP = 16;
 
-    private final TrajectoryRecorder recorder;
     /**
      * 애니메이션 렌더 스레드 (null = 멈춤).
      * 예전 javax.swing.Timer(16)은 Windows 기본 타이머 단위(15.6ms) 때문에 실제로 약 30ms(33Hz)마다 돌아,
@@ -50,15 +47,14 @@ public class ExamPanel extends JPanel {
     private boolean keyboardEnabled;
     private Watermark watermark;
 
-    public ExamPanel(TrajectoryRecorder recorder) {
-        this.recorder = recorder;
+    public ExamPanel() {
         setBackground(Color.WHITE);
         setFocusable(true);
         setPreferredSize(new Dimension(CONTENT_WIDTH, QuestionRenderer.MIN_HEIGHT));
 
         MouseAdapter mouse = new MouseAdapter() {
-            @Override public void mouseMoved(MouseEvent e) { moveFocus(e.getPoint(), Sample.Source.MOUSE); }
-            @Override public void mouseDragged(MouseEvent e) { moveFocus(e.getPoint(), Sample.Source.MOUSE); }
+            @Override public void mouseMoved(MouseEvent e) { moveFocus(e.getPoint()); }
+            @Override public void mouseDragged(MouseEvent e) { moveFocus(e.getPoint()); }
             @Override public void mouseExited(MouseEvent e) { focus = null; repaint(); }
             @Override public void mousePressed(MouseEvent e) { requestFocusInWindow(); }
         };
@@ -66,14 +62,13 @@ public class ExamPanel extends JPanel {
         addMouseMotionListener(mouse);
 
         // 편의 제공(접근성): 감독관이 허용한 수험자는 방향키로 스포트라이트를 옮길 수 있다.
-        // 방향키 이동도 궤적으로 기록·분석되므로 감시의 사각지대가 되지 않는다.
         bindKey("LEFT", -KEY_STEP, 0);
         bindKey("RIGHT", KEY_STEP, 0);
         bindKey("UP", 0, -KEY_STEP);
         bindKey("DOWN", 0, KEY_STEP);
 
         // 마우스는 그대로 두고 휠로 스크롤하면 문제가 원 아래로 지나간다.
-        // 이때는 마우스 이벤트가 생기지 않으므로, 패널이 움직일 때 원 위치를 다시 계산해 기록한다.
+        // 이때는 마우스 이벤트가 생기지 않으므로, 패널이 움직일 때 원 위치를 다시 계산한다.
         addComponentListener(new ComponentAdapter() {
             @Override
             public void componentMoved(ComponentEvent e) {
@@ -107,7 +102,7 @@ public class ExamPanel extends JPanel {
         if (info == null) return;
         Point p = info.getLocation();
         SwingUtilities.convertPointFromScreen(p, this);
-        if (contains(p)) moveFocus(p, Sample.Source.SCROLL);
+        if (contains(p)) moveFocus(p);
     }
 
     private void bindKey(String key, int dx, int dy) {
@@ -119,16 +114,13 @@ public class ExamPanel extends JPanel {
                 Point base = focus != null ? focus : new Point(getWidth() / 2, getHeight() / 2);
                 int x = Math.max(0, Math.min(getWidth() - 1, base.x + dx));
                 int y = Math.max(0, Math.min(getHeight() - 1, base.y + dy));
-                moveFocus(new Point(x, y), Sample.Source.KEY);
+                moveFocus(new Point(x, y));
             }
         });
     }
 
-    private void moveFocus(Point p, Sample.Source source) {
+    private void moveFocus(Point p) {
         focus = p;
-        if (current != null) {
-            recorder.record(new Sample(p.x, p.y, System.currentTimeMillis(), questionIndex, radius, source));
-        }
         if (renderThread == null) repaint();
     }
 
@@ -265,7 +257,6 @@ public class ExamPanel extends JPanel {
         sharp = QuestionRenderer.render(current, questionIndex + 1, contentWidth, fontSize, large);
         blurred = QuestionRenderer.blur(sharp, Math.max(8, fontSize / 2));
         layer.prepare(sharp);
-        recorder.setArea(sharp.getWidth(), sharp.getHeight());
         setPreferredSize(new Dimension(sharp.getWidth(), sharp.getHeight()));
         revalidate();
         if (layer.isAnimated()) startAnimation(); else stopAnimation();
