@@ -7,6 +7,10 @@ import java.util.List;
 /** 여러 판정 규칙의 점수를 가중 평균해 0~100점 의심 점수를 만든다. */
 public class SuspicionScorer {
     public static final int MIN_SAMPLES = 40;
+    /** 이 점수 이상이면 "주의" (미만은 정상 범위) */
+    public static final int CAUTION = 40;
+    /** 이 점수 이상이면 "의심" */
+    public static final int SUSPECT = 70;
 
     private final List<ScanRule> rules = new ArrayList<>();
     private final List<Double> weights = new ArrayList<>();
@@ -59,7 +63,7 @@ public class SuspicionScorer {
             weightSum += weights.get(i);
         }
         int total = (int) Math.round(sum / weightSum * 100);
-        String level = total >= 70 ? "의심" : total >= 40 ? "주의" : "정상";
+        String level = total >= SUSPECT ? "의심" : total >= CAUTION ? "주의" : "정상";
         return new SuspicionReport(total, level, results, all.size(), inputs, true);
     }
 }

@@ -73,8 +73,20 @@ public final class QuestionRenderer {
         return img;
     }
 
-    /** 단어 단위 줄바꿈 (한 단어가 너무 길면 글자 단위로 자른다) */
+    /**
+     * 단어 단위 줄바꿈 (한 단어가 너무 길면 글자 단위로 자른다).
+     * 문장 안의 '\n'은 강제 줄바꿈이다(문제 파일의 '|' 줄 = 코드). 빈 줄도 그대로 둔다.
+     */
     static List<String> wrap(String text, FontMetrics fm, int maxWidth) {
+        List<String> out = new ArrayList<>();
+        for (String paragraph : text.split("\n", -1)) {
+            if (paragraph.isEmpty()) out.add("");
+            else out.addAll(wrapParagraph(paragraph, fm, maxWidth));
+        }
+        return out;
+    }
+
+    private static List<String> wrapParagraph(String text, FontMetrics fm, int maxWidth) {
         List<String> out = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.split(" ")) {

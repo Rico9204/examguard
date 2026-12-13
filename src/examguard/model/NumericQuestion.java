@@ -18,7 +18,8 @@ public class NumericQuestion extends Question {
     @Override
     public QuestionVariant createVariant(String renderedText, VariantContext ctx) {
         int answer = answerFormula.applyAsInt(ctx.getVariables());
-        return new QuestionVariant(this, renderedText, Collections.<String>emptyList(), String.valueOf(answer));
+        return new QuestionVariant(this, renderedText, Collections.<String>emptyList(), String.valueOf(answer),
+                ctx.getVariables());
     }
 
     @Override

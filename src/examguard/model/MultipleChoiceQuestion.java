@@ -25,7 +25,7 @@ public class MultipleChoiceQuestion extends Question {
         choices.addAll(distractors);
         Collections.shuffle(choices, ctx.getRandom());
         String answer = String.valueOf(choices.indexOf(correct) + 1); // "1" ~ "4"
-        return new QuestionVariant(this, renderedText, choices, answer);
+        return new QuestionVariant(this, renderedText, choices, answer, ctx.getVariables());
     }
 
     @Override
