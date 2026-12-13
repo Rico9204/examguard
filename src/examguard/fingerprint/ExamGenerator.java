@@ -19,9 +19,9 @@ import java.util.Random;
 
 /**
  * 문제 은행 + 비밀키 + 학생 → 학생별 시험지.
- * 영역(과목)마다 은행에서 응시자별로 다른 문항을 뽑고, 문항 순서와 보기 순서도 응시자마다 섞는다.
+ * 이번 시험 문항은 영역(과목)마다 비밀키로 뽑아 모든 응시자가 같다(난이도 동일).
+ * 응시자마다 다른 것은 영역 안 문항 순서와 객관식 보기 순서뿐이다.
  * 같은 학생이면 언제 만들어도 같은 시험지가 나온다(시드가 학번과 비밀키로 정해짐).
- * 영역마다 같은 수를 뽑고 영역 안 배점이 같으면 만점과 과목 구성은 모두에게 같다.
  * 유출 추적은 화면 전체에 찍는 워터마크(응시번호)가 맡는다.
  */
 public class ExamGenerator {
@@ -49,26 +49,52 @@ public class ExamGenerator {
         return perCategory;
     }
 
-    /** 이 학생이 받을 문항 (영역 순서는 은행 그대로, 영역 안에서 학생마다 다른 문항·순서). */
+    /** 이 학생이 받을 문항: 이번 시험 문항(모두 같음)을 영역 안에서 학생마다 다른 순서로. */
     public List<Question> questionsFor(Student student) {
-        return pick(new Random(seedFor(student)));
+        return ordered(new Random(seedFor(student)));
     }
 
     public ExamPaper generate(Student student) {
         Random random = new Random(seedFor(student));
         List<QuestionVariant> variants = new ArrayList<>();
-        for (Question q : pick(random)) variants.add(q.createVariant(random));
+        for (Question q : ordered(random)) variants.add(q.createVariant(random));
         return new ExamPaper(student, variants);
     }
 
-    private List<Question> pick(Random random) {
-        List<Question> selected = new ArrayList<>();
-        for (List<Question> pool : byCategory().values()) {
-            List<Question> shuffled = new ArrayList<>(pool);
-            Collections.shuffle(shuffled, random);
-            selected.addAll(perCategory <= 0 ? shuffled : shuffled.subList(0, Math.min(perCategory, shuffled.size())));
+    /**
+     * 이번 시험에 낼 문항 (영역 순서 그대로). 어느 문항을 낼지는 비밀키로만 정하므로 모든 학생이 같은 문항을 받아
+     * 난이도가 같다. 시험마다 비밀키를 바꾸면 다른 문항이 뽑힌다.
+     */
+    public Map<String, List<Question>> selectedByCategory() {
+        Map<String, List<Question>> selected = new LinkedHashMap<>();
+        for (Map.Entry<String, List<Question>> e : byCategory().entrySet()) {
+            List<Question> pool = new ArrayList<>(e.getValue());
+            if (perCategory > 0) {
+                Collections.shuffle(pool, new Random(hash("select:" + secretKey + ":" + e.getKey())));
+                pool = new ArrayList<>(pool.subList(0, Math.min(perCategory, pool.size())));
+                pool.sort(java.util.Comparator.comparingInt(e.getValue()::indexOf)); // 뽑힌 문항은 은행 순서로
+            }
+            selected.put(e.getKey(), pool);
         }
         return selected;
+    }
+
+    /** 이번 시험 문항 전체 (모든 학생 같음, 은행 순서) */
+    public List<Question> selectedQuestions() {
+        List<Question> all = new ArrayList<>();
+        selectedByCategory().values().forEach(all::addAll);
+        return all;
+    }
+
+    /** 영역 순서는 그대로 두고, 영역 안 문항 순서만 학생마다 섞는다. */
+    private List<Question> ordered(Random random) {
+        List<Question> out = new ArrayList<>();
+        for (List<Question> qs : selectedByCategory().values()) {
+            List<Question> shuffled = new ArrayList<>(qs);
+            Collections.shuffle(shuffled, random);
+            out.addAll(shuffled);
+        }
+        return out;
     }
 
     private Map<String, List<Question>> byCategory() {
@@ -78,16 +104,20 @@ public class ExamGenerator {
     }
 
     private long seedFor(Student student) {
+        return hash("variant:" + secretKey + ":" + student.getStudentNo());
+    }
+
+    private static long hash(String s) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] h = md.digest(("variant:" + secretKey + ":" + student.getStudentNo()).getBytes(StandardCharsets.UTF_8));
+            byte[] h = md.digest(s.getBytes(StandardCharsets.UTF_8));
             return ByteBuffer.wrap(h).getLong();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    /** 문제 은행 점검: 빈 문제, 영역별 문항 수·배점 문제를 경고한다. */
+    /** 문제 은행 점검: 빈 문제, 영역별 문항 수, 배점 합계를 경고한다. */
     public List<String> validate() {
         List<String> warnings = new ArrayList<>();
         for (Question q : bank.getQuestions()) {
@@ -96,20 +126,14 @@ public class ExamGenerator {
                 warnings.add(q.getId() + ": 빈 문제");
             }
         }
-        // 응시자마다 다른 문항을 뽑으므로, 영역 안 배점이 다르면 응시자 간 만점이 달라진다
-        int total = 0;
-        for (Map.Entry<String, List<Question>> e : byCategory().entrySet()) {
-            List<Question> pool = e.getValue();
-            int n = perCategory <= 0 ? pool.size() : Math.min(perCategory, pool.size());
-            if (perCategory > 0 && pool.size() < perCategory) {
-                warnings.add("영역 '" + e.getKey() + "': 문항이 " + pool.size() + "개뿐이라 " + perCategory + "개를 다 낼 수 없습니다");
+        if (perCategory > 0) {
+            for (Map.Entry<String, List<Question>> e : byCategory().entrySet()) {
+                if (e.getValue().size() < perCategory) {
+                    warnings.add("영역 '" + e.getKey() + "': 문항이 " + e.getValue().size() + "개뿐이라 " + perCategory + "개를 다 낼 수 없습니다");
+                }
             }
-            if (perCategory > 0 && pool.size() > perCategory
-                    && pool.stream().mapToInt(Question::getPoints).distinct().count() > 1) {
-                warnings.add("영역 '" + e.getKey() + "': 문항 배점이 서로 달라 응시자마다 만점이 달라집니다");
-            }
-            total += n == pool.size() ? pool.stream().mapToInt(Question::getPoints).sum() : n * pool.get(0).getPoints();
         }
+        int total = selectedQuestions().stream().mapToInt(Question::getPoints).sum();
         int max = bank.getMaxScore();
         if (total != max) warnings.add("출제 문항 배점 합계가 " + total + "점입니다 (만점 " + max + "점과 다름)");
         return warnings;
