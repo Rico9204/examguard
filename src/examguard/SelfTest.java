@@ -304,7 +304,7 @@ public class SelfTest {
     }
 
     /**
-     * 같은 줄 이웃 좌석끼리 시험지를 비교한다: 함께 나온 문항, 같은 번호에 같은 문항, 같은 번호·같은 정답 번호.
+     * 같은 줄 이웃 좌석끼리 시험지를 비교한다: 모두 같은 문항인지, 같은 번호에 같은 문항, 같은 번호·같은 정답 번호.
      * 옆 사람 답 번호를 통째로 옮겨 적으면 몇 점이 나오는지(찍기와 비교)도 본다.
      */
     static void neighborCheck(List<Student> roster) {
@@ -316,6 +316,8 @@ public class SelfTest {
         int n = papers.get(0).getVariants().size();
         java.util.Set<String> shapes = new java.util.HashSet<>();
         for (ExamPaper p : papers) shapes.add(categoryCounts(sources(p)) + "/" + p.getMaxScore());
+        java.util.Set<java.util.Set<examguard.model.Question>> sets = new java.util.HashSet<>();
+        for (ExamPaper p : papers) sets.add(new java.util.HashSet<>(sources(p)));
         long shared = 0, samePos = 0, sameAnswer = 0, copiedScore = 0, ownMax = 0;
         int pairs = 0;
         for (int i = 0; i + 1 < papers.size(); i++) {
@@ -332,11 +334,12 @@ public class SelfTest {
             ownMax += a.getMaxScore();
             pairs++;
         }
-        System.out.printf("응시자마다 문항 %d개, 과목 구성·만점이 모두 같음: %s %s%n", n, shapes.size() == 1 ? "예" : "아니오", shapes);
+        System.out.printf("응시자마다 문항 %d개, 모두 같은 문항: %s, 과목 구성·만점이 모두 같음: %s %s%n", n,
+                sets.size() == 1 ? "예" : "아니오", shapes.size() == 1 ? "예" : "아니오", shapes);
         System.out.printf("옆자리 %d쌍 평균: 함께 나온 문항 %.1f개, 같은 번호에 같은 문항 %.1f개, 거기에 정답 번호까지 같음 %.1f개%n",
                 pairs, (double) shared / pairs, (double) samePos / pairs, (double) sameAnswer / pairs);
         System.out.printf("옆 사람(만점) 답 번호를 통째로 옮기면 평균 %.1f%% 득점 (4지선다 찍기 기대값 25%%)%n", 100.0 * copiedScore / ownMax);
-        if (shapes.size() != 1) throw new AssertionError("응시자마다 과목 구성이나 만점이 다름 " + shapes);
+        if (shapes.size() != 1 || sets.size() != 1) throw new AssertionError("응시자마다 문항·과목 구성·만점이 다름 " + shapes);
         if (samePos * 4 > (long) pairs * n) throw new AssertionError("옆자리와 같은 번호에 같은 문항이 너무 많음");
     }
 

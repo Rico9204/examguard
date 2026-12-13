@@ -32,9 +32,7 @@ import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 발표용 소개 화면: 이 프로그램이 무엇을 하고 무엇을 하지 않는지 한 화면에 보여 준다.
@@ -101,10 +99,10 @@ final class ShowcaseTab extends JPanel {
                 "마우스 주변 원 안만 보이고 나머지는 회색 막대로 가립니다. 사진 한 장으로 문제 전체를 찍을 수 없습니다.",
                 "0.00", "가려진 부분에 남은 글자 정보 (흐림 처리 방식은 0.23)", "수험자 화면"));
         row.add(card("베끼기 방지", GOOD, "응시자별 시험지",
-                "문제은행에서 응시자마다 다른 문항을 뽑고 문항 순서와 보기 순서도 섞습니다. 옆 사람 답 번호를 그대로 옮겨도 맞지 않습니다.",
-                pair == null ? "—" : hundredths(pair[2]) + " / " + pair[3],
-                pair == null ? "계산하지 못했습니다" : "옆자리와 같은 번호에 같은 문제·같은 정답 번호인 문항 (평균). 두 시험지에 함께 나온 문항은 평균 "
-                        + hundredths(pair[0]) + "개, 그중 같은 번호는 " + hundredths(pair[1]) + "개", "수험자 화면"));
+                "문항은 모두 같아 난이도가 같고, 과목 안 문항 순서와 보기 순서를 응시자마다 섞습니다. 옆 사람 답 번호를 그대로 옮겨도 맞지 않습니다.",
+                pair == null ? "—" : hundredths(pair[1]) + " / " + pair[2],
+                pair == null ? "계산하지 못했습니다" : "옆자리와 같은 번호에 같은 문제·같은 정답 번호인 문항 (평균). 같은 번호에 같은 문제는 평균 "
+                        + hundredths(pair[0]) + "개", "수험자 화면"));
         row.add(card("출처 확인", INFO, "식별 코드 워터마크",
                 "화면에 응시자 식별 코드를 비스듬히 깔아 둡니다. 찍힌 사진만 보고도 누구 화면인지 알 수 있고, 코드는 수험번호를 변환한 값이라 개인정보가 드러나지 않습니다.",
                 "1장 = 1명", "사진 한 장으로 응시자 확인", "수험자 화면"));
@@ -137,21 +135,18 @@ final class ShowcaseTab extends JPanel {
     }
 
     /**
-     * 지금 문제은행으로 옆자리(같은 줄 이웃 좌석) 시험지를 비교한다:
-     * {같은 문항 수 평균, 같은 번호에 같은 문항 평균, 같은 번호·같은 문항·같은 정답 번호 평균, 문항 수} (×100 정수).
+     * 지금 문제은행으로 옆자리(같은 줄 이웃 좌석) 시험지를 비교한다(문항은 모두 같고 순서만 다름):
+     * {같은 번호에 같은 문항 평균, 같은 번호·같은 문항·같은 정답 번호 평균, 문항 수} (×100 정수).
      */
     private static int[] neighborStats(ExamSetup setup) {
         try {
             List<ExamPaper> papers = new ArrayList<>();
             for (Student s : setup.roster) papers.add(setup.generator.generate(s));
-            long shared = 0, samePos = 0, sameAnswer = 0;
+            long samePos = 0, sameAnswer = 0;
             int pairs = 0;
             for (int i = 0; i + 1 < papers.size(); i++) {
                 if ((i + 1) % LiveSeats.ROOM_COLS == 0) continue; // 줄 끝 좌석과 다음 줄 첫 좌석은 이웃이 아님
                 List<QuestionVariant> a = papers.get(i).getVariants(), b = papers.get(i + 1).getVariants();
-                Set<String> ids = new HashSet<>();
-                for (QuestionVariant v : a) ids.add(v.getSource().getId());
-                for (QuestionVariant v : b) if (ids.contains(v.getSource().getId())) shared++;
                 for (int q = 0; q < Math.min(a.size(), b.size()); q++) {
                     if (a.get(q).getSource() != b.get(q).getSource()) continue;
                     samePos++;
@@ -160,7 +155,7 @@ final class ShowcaseTab extends JPanel {
                 pairs++;
             }
             if (pairs == 0) return null;
-            return new int[]{(int) Math.round(100.0 * shared / pairs), (int) Math.round(100.0 * samePos / pairs),
+            return new int[]{(int) Math.round(100.0 * samePos / pairs),
                     (int) Math.round(100.0 * sameAnswer / pairs), papers.get(0).getVariants().size()};
         } catch (RuntimeException e) {
             return null;
@@ -181,7 +176,7 @@ final class ShowcaseTab extends JPanel {
                 {"읽으면서 실시간 촬영 후 AI로 풀이", "못 막음", "못 막음", "", "일부"},
                 {"촬영·캡처한 문제 유출", "일부", "", "출처 확인", ""},
                 {"수험자끼리 답 번호 베끼기", "", "막음", "", ""},
-                {"수험자끼리 문제 내용으로 답 공유", "", "일부", "", ""},
+                {"수험자끼리 문제 내용으로 답 공유", "", "못 막음", "", ""},
                 {"유출본을 옮겨 적어 코드 제거", "", "", "못 막음", ""},
         };
         Card box = new Card(null);
@@ -271,7 +266,7 @@ final class ShowcaseTab extends JPanel {
                 {"시각장애 수험자", "부분 표시를 쓸 수 없어 별도 시험실이 필요합니다."},
         }));
         row.add(list("검토 후 제외한 기능", NONE, new String[][]{
-                {"숫자 바꾸기·정답 일치 검사", "문항마다 수식을 만들어야 해 출제가 제한됨. 문제은행에서 응시자별로 다르게 뽑는 방식으로 대체"},
+                {"숫자 바꾸기·정답 일치 검사", "문항마다 수식을 만들어야 해 출제가 제한됨. 문항 순서·보기 순서 섞기로 대체"},
                 {"마우스 궤적 판정", "실제 응시 데이터가 없어 오탐률을 잴 수 없음"},
                 {"응시자별 시험지 미리보기", "감독관이 정답 번호를 알게 되어 수험자와 짤 위험이 있음"},
                 {"확인 질문 중계 탐지", "응답 시간의 개인차가 중계 지연보다 커서, 느린 수험자가 의심받음"},
