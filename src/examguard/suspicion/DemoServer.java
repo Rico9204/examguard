@@ -32,10 +32,16 @@ public final class DemoServer {
     private static volatile long bleAt;
     private static volatile byte[] ble;
 
+    public static LiveSeats seats() { return seats; }
+
     public static void main(String[] args) throws IOException {
+        start();
+    }
+
+    /** 서버를 켠다. 포트가 이미 쓰이면 IOException (시험 앱은 서버 없이 계속한다). */
+    public static void start() throws IOException {
         if (!Files.isRegularFile(DEMO.resolve("index.html"))) {
-            System.out.println("webcam-demo 폴더를 찾지 못했습니다: " + DEMO + " (examguard 프로젝트 폴더나 그 상위 폴더에서 실행하세요)");
-            System.exit(1);
+            throw new IOException("webcam-demo 폴더를 찾지 못했습니다: " + DEMO + " (examguard 프로젝트 폴더에서 실행하세요)");
         }
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 0);
         server.createContext("/", ex -> {

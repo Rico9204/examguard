@@ -18,26 +18,26 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 
 /** CBT 화면 공통 색과 글꼴 */
-final class CbtStyle {
-    static final Color NAVY = new Color(26, 52, 92);
-    static final Color NAVY_LIGHT = new Color(46, 82, 132);
-    static final Color BACKGROUND = new Color(236, 240, 245);
-    static final Color PANEL = Color.WHITE;
-    static final Color LINE = new Color(196, 204, 214);
-    static final Color CURRENT_ROW = new Color(220, 232, 250);
-    static final Color INK = new Color(30, 30, 30);
-    static final Color MUTED = new Color(100, 110, 120);
-    static final Color WARNING = new Color(200, 40, 40);
-    static final Color SUBMIT = new Color(190, 50, 50);
+public final class CbtStyle {
+    public static final Color NAVY = new Color(26, 52, 92);
+    public static final Color NAVY_LIGHT = new Color(46, 82, 132);
+    public static final Color BACKGROUND = new Color(236, 240, 245);
+    public static final Color PANEL = Color.WHITE;
+    public static final Color LINE = new Color(196, 204, 214);
+    public static final Color CURRENT_ROW = new Color(220, 232, 250);
+    public static final Color INK = new Color(30, 30, 30);
+    public static final Color MUTED = new Color(100, 110, 120);
+    public static final Color WARNING = new Color(200, 40, 40);
+    public static final Color SUBMIT = new Color(190, 50, 50);
     private static final Color DISABLED = new Color(205, 210, 218);
 
     private CbtStyle() {}
 
-    static Font font(int style, float size) {
+    public static Font font(int style, float size) {
         return new Font(Font.SANS_SERIF, style, Math.round(size));
     }
 
-    static JLabel label(String text, int style, float size, Color color) {
+    public static JLabel label(String text, int style, float size, Color color) {
         JLabel l = new JLabel(text);
         l.setFont(font(style, size));
         l.setForeground(color);
@@ -49,7 +49,7 @@ final class CbtStyle {
      * Windows 테마는 버튼 배경을 자체 스킨으로 그려 setBackground를 무시하므로(남색 버튼의 흰 글자가 안 보임)
      * 버튼 UI를 직접 지정한다. updateUI에서 지정해 두면 테마를 다시 적용해도 풀리지 않는다.
      */
-    static JButton button(String text, Color background, Color foreground) {
+    public static JButton button(String text, Color background, Color foreground) {
         JButton b = new JButton(text) {
             @Override
             public void updateUI() {
@@ -72,7 +72,7 @@ final class CbtStyle {
     }
 
     /** a에서 b 쪽으로 t(0~1)만큼 섞은 색 */
-    static Color mix(Color a, Color b, double t) {
+    public static Color mix(Color a, Color b, double t) {
         return new Color((int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),
                 (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
                 (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t));
