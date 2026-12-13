@@ -92,10 +92,10 @@ public final class DemoServer {
                 score.reset();
                 json(ex, score.stateJson());
             }
-            case "/seat" -> { // 웹캠 페이지가 보고 있는 좌석(1~300). 1초마다 보내 연결을 알린다
+            case "/seat" -> { // 웹캠 페이지가 보고 있는 좌석(1~40, 시험장 한 곳). 1초마다 보내 연결을 알린다
                 int n;
                 try { n = Integer.parseInt(q.getOrDefault("n", "")); } catch (NumberFormatException e) { n = 0; }
-                if (n < 1 || n > Simulation.N) { send(ex, 400, "text/plain", new byte[0]); return; }
+                if (n < 1 || n > LiveSeats.ROOM_SEATS) { send(ex, 400, "text/plain", new byte[0]); return; }
                 seats.linkWebcam(n - 1, System.currentTimeMillis());
                 json(ex, "{}");
             }
@@ -107,7 +107,7 @@ public final class DemoServer {
                     send(ex, 400, "text/plain; charset=utf-8", e.getMessage().getBytes(StandardCharsets.UTF_8));
                     return;
                 }
-                if (m.seat() < 1 || m.seat() > Simulation.N) { send(ex, 400, "text/plain", new byte[0]); return; }
+                if (m.seat() < 1 || m.seat() > LiveSeats.ROOM_SEATS) { send(ex, 400, "text/plain", new byte[0]); return; }
                 seats.applyExam(m, System.currentTimeMillis());
                 json(ex, "{}");
             }

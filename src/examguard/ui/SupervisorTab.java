@@ -34,10 +34,11 @@ import java.util.Locale;
 /**
  * 감독관 확인 화면 (예전 dashboard.html의 실시간 부분). 웹캠 신호와 응시 클라이언트 신호를 합친 "확인 우선순위"를 좌석별로 보여 준다.
  * 자동으로 판정하지 않는다. 버튼은 감독관의 처리 기록만 남긴다(메모리에만 저장).
+ * 시험장 한 곳(5행 × 8열 = 40석, 응시자 번호 = 좌석 번호)을 가정한다.
  * shortcut: 합성 데이터 300명·경과 슬라이더·유출 사진 추적은 옮기지 않았다 — 필요하면 dashboard.html을 그대로 쓴다.
  */
 final class SupervisorTab extends JPanel {
-    private static final int ROWS = 15, COLS = 20;
+    private static final int ROWS = LiveSeats.ROOM_ROWS, COLS = LiveSeats.ROOM_COLS;
     private static final Map<String, String> ACTIONS = Map.of("confirm", "현장 확인", "clear", "이상 없음", "keep", "증거 보존");
 
     private final SeatMap map = new SeatMap();
@@ -72,7 +73,7 @@ final class SupervisorTab extends JPanel {
         JPanel mapBox = new JPanel(new BorderLayout(0, 6));
         mapBox.setBackground(CbtStyle.PANEL);
         mapBox.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CbtStyle.LINE), BorderFactory.createEmptyBorder(8, 8, 8, 8)));
-        mapBox.add(CbtStyle.label("좌석 배치 (15행 × 20열) · 색 = 점수 구간, 회색 = 신호 없음", Font.BOLD, 13, CbtStyle.INK), BorderLayout.NORTH);
+        mapBox.add(CbtStyle.label("시험장 좌석 배치 (" + ROWS + "행 × " + COLS + "열, " + LiveSeats.ROOM_SEATS + "석) · 색 = 점수 구간, 회색 = 신호 없음", Font.BOLD, 13, CbtStyle.INK), BorderLayout.NORTH);
         mapBox.add(map, BorderLayout.CENTER);
         mapBox.add(legend(), BorderLayout.SOUTH);
 
@@ -183,10 +184,10 @@ final class SupervisorTab extends JPanel {
         }
     }
 
-    /** 15×20 좌석 격자. 신호가 있는 좌석만 점수 색으로 칠한다. */
+    /** 시험장 좌석 격자. 신호가 있는 좌석만 점수 색으로 칠한다. */
     private final class SeatMap extends JComponent {
         SeatMap() {
-            setPreferredSize(new Dimension(COLS * 34, ROWS * 28));
+            setPreferredSize(new Dimension(COLS * 64, ROWS * 48));
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
@@ -200,7 +201,7 @@ final class SupervisorTab extends JPanel {
         protected void paintComponent(Graphics g0) {
             Graphics2D g = (Graphics2D) g0.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setFont(CbtStyle.font(Font.PLAIN, 10));
+            g.setFont(CbtStyle.font(Font.PLAIN, 13));
             int w = getWidth() / COLS, h = getHeight() / ROWS;
             Map<Integer, LiveSeats.View> by = new HashMap<>();
             for (LiveSeats.View v : views) by.put(v.seat(), v);
@@ -213,7 +214,9 @@ final class SupervisorTab extends JPanel {
                 g.setStroke(new java.awt.BasicStroke(i == selected ? 3 : 1));
                 g.drawRoundRect(x + 2, y + 2, w - 4, h - 4, 6, 6);
                 g.setColor(CbtStyle.INK);
-                String t = done.containsKey(i) ? ACTIONS.get(done.get(i)).substring(0, 1) : v != null ? "실" : String.valueOf(i + 1);
+                // 좌석 번호는 항상 보이고, 실시간 좌석은 굵게, 처리한 좌석은 처리 이름 첫 글자를 덧붙인다
+                g.setFont(CbtStyle.font(v != null ? Font.BOLD : Font.PLAIN, 13));
+                String t = (i + 1) + (done.containsKey(i) ? " " + ACTIONS.get(done.get(i)).substring(0, 1) : "");
                 g.drawString(t, x + (w - g.getFontMetrics().stringWidth(t)) / 2, y + h / 2 + 4);
             }
             g.dispose();

@@ -85,7 +85,7 @@
       <button id="btnReset">점수 초기화</button>
     </div>
     <div class="controls">
-      <label style="font-size:12px;color:var(--muted);">감독관 화면 좌석 번호 <input type="number" id="seatNo" value="5" min="1" max="300" style="width:64px;" /></label>
+      <label style="font-size:12px;color:var(--muted);">감독관 화면 좌석 번호 <input type="number" id="seatNo" value="5" min="1" max="40" style="width:64px;" /></label>
       <span id="seatInfo" style="font-size:12px;color:var(--muted);"></span>
       <a href="/dashboard" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);">감독관 화면 새 창으로 열기</a>
     </div>
@@ -219,13 +219,13 @@ async function resetScore(){
 }
 document.getElementById("btnReset").addEventListener("click", resetScore);
 
-// ---- 감독관 화면 연동 (좌석 번호 1~300, 20열) ----
+// ---- 감독관 화면 연동 (시험장 한 곳: 좌석 번호 1~40, 8열 — LiveSeats.ROOM_*) ----
 const seatNo = document.getElementById("seatNo");
 async function pushLive(){
-  const n = Number(seatNo.value), ok = Number.isInteger(n) && n >= 1 && n <= 300;
+  const n = Number(seatNo.value), ok = Number.isInteger(n) && n >= 1 && n <= 40;
   const info = document.getElementById("seatInfo");
-  if (!ok){ info.textContent = "1~300 사이 번호를 입력하세요"; return; }
-  const where = `S-${999+n} (${Math.floor((n-1)/20)+1}행 ${(n-1)%20+1}열)`;
+  if (!ok){ info.textContent = "1~40 사이 번호를 입력하세요"; return; }
+  const where = `${n}번 좌석 (${Math.floor((n-1)/8)+1}행 ${(n-1)%8+1}열)`;
   try { await api("/seat?n=" + n); info.textContent = `→ ${where} 전송 중`; }
   catch { info.textContent = `${where} · 연동 불가 (Java 서버 필요)`; }
 }
