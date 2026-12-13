@@ -17,22 +17,23 @@ import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Desktop;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.net.URI;
 import java.util.EnumSet;
 
 /**
  * 웹캠 시연 화면. 점수·좌석·수동 신호는 여기서 다루고, 카메라 영상 인식(고개·손·자리·얼굴 수)은
  * 브라우저의 MediaPipe가 하므로 [카메라 감지 페이지 열기]로 따로 켠다 (Java에는 같은 인식기가 없다).
+ * 브라우저가 인식 표시를 그린 화면을 서버로 보내면 이 탭의 CameraView가 띄운다.
  * shortcut: 실제 BLE 대상 선택(ble_scan.py)과 집계 창 길이 선택은 옮기지 않았다 — 필요하면 웹캠 페이지를 그대로 쓴다.
  */
 final class WebcamTab extends JPanel {
     private final JSpinner seat = new JSpinner(new SpinnerNumberModel(5, 1, LiveSeats.ROOM_SEATS, 1));
     private final JLabel info = CbtStyle.label(" ", Font.PLAIN, 12, CbtStyle.MUTED);
     private final JLabel status = CbtStyle.label(" ", Font.PLAIN, 12, CbtStyle.MUTED);
-    private final ScoreView score = new ScoreView();
+    private final CameraScorePanel live = new CameraScorePanel();
+    private final ScoreView score = live.score;
+    private final CameraView camera = live.camera;
     private final boolean serverUp;
 
     WebcamTab(boolean serverUp) {
@@ -76,7 +77,7 @@ final class WebcamTab extends JPanel {
         side.add(left(grid));
         side.add(Box.createVerticalStrut(12));
 
-        JButton cam = CbtStyle.button("카메라 감지 페이지 열기 (브라우저)", CbtStyle.NAVY_LIGHT, Color.WHITE);
+        JButton cam = CbtStyle.button("카메라 감지 페이지 열기", CbtStyle.NAVY_LIGHT, Color.WHITE);
         cam.setFont(CbtStyle.font(Font.BOLD, 12));
         cam.addActionListener(e -> openCamera());
         side.add(left(cam));
@@ -86,7 +87,8 @@ final class WebcamTab extends JPanel {
         side.add(left(status));
 
         add(side, BorderLayout.WEST);
-        add(score, BorderLayout.CENTER);
+        camera.setWaiting("[카메라 감지 페이지 열기]를 누르면 카메라 화면이 여기에 나옵니다");
+        add(live, BorderLayout.CENTER);
 
         new Timer(500, e -> refresh()).start();
         refresh();
@@ -123,9 +125,9 @@ final class WebcamTab extends JPanel {
 
     private void openCamera() {
         try {
-            Desktop.getDesktop().browse(URI.create("http://localhost:8787/?sensor"));
+            CameraBrowser.open(null);
         } catch (Exception e) {
-            status.setText("브라우저를 열지 못했습니다. 주소창에 http://localhost:8787/?sensor 를 직접 입력하세요.");
+            status.setText("브라우저를 열지 못했습니다. 주소창에 " + CameraBrowser.URL + " 를 직접 입력하세요.");
         }
     }
 

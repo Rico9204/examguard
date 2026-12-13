@@ -225,7 +225,7 @@ public class ExamPanel extends JPanel {
 
     /** 문제 영역 너비를 창 크기에 맞춘다 (너무 작은 변화는 무시) */
     public void setContentWidth(int width) {
-        int w = Math.max(560, Math.min(1200, width));
+        int w = Math.max(400, Math.min(1200, width)); // 나란히 보기(화면 60%)에서도 가로 스크롤이 생기지 않게
         if (Math.abs(w - contentWidth) < 16) return;
         contentWidth = w;
         rebuild();

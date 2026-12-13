@@ -52,25 +52,6 @@ public class ZeroInfoSpotlightLayer extends SpotlightLayer {
         g.drawImage(placeholder != null ? placeholder : ctx.getBlurred(), 0, 0, null);
     }
 
-    /** 감지한 글줄 {위 y, 아래 y, 왼쪽 x, 오른쪽 x} (LineRulerLayer가 줄 단위로 드러낼 때 쓴다) */
-    protected List<int[]> getLines() {
-        return lines;
-    }
-
-    /** 높이 y에 가장 가까운 글줄 (줄이 없으면 null) — 줄 단위·시간차 마스킹 창이 쓴다 */
-    protected int[] nearestLine(int y) {
-        int[] best = null;
-        int bestDist = Integer.MAX_VALUE;
-        for (int[] l : lines) {
-            int d = y < l[0] ? l[0] - y : y > l[1] ? y - l[1] : 0;
-            if (d < bestDist) {
-                bestDist = d;
-                best = l;
-            }
-        }
-        return best;
-    }
-
     /** 글자 픽셀이 있는 행을 묶어 줄로 나눈다 {위 y, 아래 y, 왼쪽 x, 오른쪽 x} */
     public static List<int[]> detectLines(BufferedImage img) {
         int w = img.getWidth(), h = img.getHeight();

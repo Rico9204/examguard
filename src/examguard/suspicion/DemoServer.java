@@ -29,10 +29,21 @@ public final class DemoServer {
 
     /** 좌석별 실시간 점수 (웹캠 시연 + examguard 응시 클라이언트) */
     static final LiveSeats seats = new LiveSeats(LIVE_KEEP_MS);
+    private static final int MAX_FRAME = 1_000_000;
     private static volatile long bleAt;
     private static volatile byte[] ble;
 
     public static LiveSeats seats() { return seats; }
+
+    /** 카메라 감지 페이지가 보낸 마지막 화면(인식 표시가 그려진 JPEG). Swing 화면이 이것을 띄운다. 영상은 이 컴퓨터 안에서만 오간다. */
+    private static volatile byte[] frame;
+    private static volatile long frameAt;
+
+    /** 마지막 카메라 화면 (없으면 null) */
+    public static byte[] frame() { return frame; }
+
+    /** 마지막 카메라 화면을 받은 시각 (ms, 없으면 0) */
+    public static long frameAt() { return frameAt; }
 
     public static void main(String[] args) throws IOException {
         start();
@@ -56,6 +67,16 @@ public final class DemoServer {
         String host = ex.getRequestHeaders().getFirst("Host");
         if (!("localhost:" + PORT).equals(host) && !("127.0.0.1:" + PORT).equals(host)) { send(ex, 403, "text/plain", new byte[0]); return; }
         String path = ex.getRequestURI().getPath();
+        if (ex.getRequestMethod().equals("POST") && path.equals("/frame")) {
+            // image/jpeg도 단순 요청이 아니라서 다른 사이트의 요청은 preflight에서 막힌다
+            if (!"image/jpeg".equalsIgnoreCase(ex.getRequestHeaders().getFirst("Content-Type"))) { send(ex, 403, "text/plain", new byte[0]); return; }
+            byte[] b = ex.getRequestBody().readNBytes(MAX_FRAME + 1);
+            if (b.length == 0 || b.length > MAX_FRAME) { send(ex, 413, "text/plain", new byte[0]); return; }
+            frame = b;
+            frameAt = System.currentTimeMillis();
+            json(ex, "{}");
+            return;
+        }
         if (ex.getRequestMethod().equals("POST")) {
             // JSON 타입을 요구하면 다른 사이트의 요청은 preflight에서 막힌다
             // "application/json; charset=utf-8"(examguard 클라이언트)도 받는다. 매개변수가 붙어도 단순 요청이 아니라서 preflight 보호는 같다
