@@ -2,6 +2,7 @@ package examguard.ui;
 
 import examguard.suspicion.DemoServer;
 import examguard.suspicion.LiveScore;
+import examguard.suspicion.LiveSeats;
 import examguard.ui.cbt.CbtStyle;
 
 import javax.swing.BorderFactory;
@@ -28,7 +29,7 @@ import java.util.EnumSet;
  * shortcut: 실제 BLE 대상 선택(ble_scan.py)과 집계 창 길이 선택은 옮기지 않았다 — 필요하면 웹캠 페이지를 그대로 쓴다.
  */
 final class WebcamTab extends JPanel {
-    private final JSpinner seat = new JSpinner(new SpinnerNumberModel(5, 1, 300, 1));
+    private final JSpinner seat = new JSpinner(new SpinnerNumberModel(5, 1, LiveSeats.ROOM_SEATS, 1));
     private final JLabel info = CbtStyle.label(" ", Font.PLAIN, 12, CbtStyle.MUTED);
     private final JLabel status = CbtStyle.label(" ", Font.PLAIN, 12, CbtStyle.MUTED);
     private final ScoreView score = new ScoreView();

@@ -49,23 +49,4 @@ public class ExamPaper {
         int k = Integer.parseInt(v.getCorrectAnswer()) - 1;
         return CIRCLED[k] + " " + v.getChoices().get(k);
     }
-
-    /** 미리보기 화면용 텍스트 */
-    public String toPreviewText() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("응시자: ").append(student).append("\n\n");
-        for (int i = 0; i < variants.size(); i++) {
-            QuestionVariant v = variants.get(i);
-            sb.append("문제 ").append(i + 1).append(" [").append(v.getSource().getTypeName())
-              .append(", ").append(v.getSource().getPoints()).append("점");
-            if (!v.getSource().getCategory().isEmpty()) sb.append(", ").append(v.getSource().getCategory());
-            sb.append("]\n");
-            sb.append(v.getText()).append('\n');
-            for (int j = 0; j < v.getChoices().size(); j++) {
-                sb.append("   ").append(CIRCLED[j]).append(' ').append(v.getChoices().get(j)).append('\n');
-            }
-            sb.append("   → 정답: ").append(answerLabel(i)).append("\n\n");
-        }
-        return sb.toString();
-    }
 }

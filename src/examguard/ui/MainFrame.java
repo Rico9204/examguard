@@ -4,6 +4,7 @@ import examguard.bridge.HttpSuspicionSink;
 import examguard.bridge.NullSink;
 import examguard.bridge.SuspicionSink;
 import examguard.suspicion.DemoServer;
+import examguard.suspicion.LiveSeats;
 import examguard.data.FileRepository;
 import examguard.data.Repository;
 import examguard.fingerprint.ExamGenerator;
@@ -17,7 +18,10 @@ import javax.swing.SwingUtilities;
 import java.nio.file.Paths;
 import java.util.List;
 
-/** 탭 네 개로 된 메인 창. 객체들을 만들어 각 탭에 연결(주입)한다. */
+/**
+ * 소개 탭 + 탭 네 개로 된 메인 창. 객체들을 만들어 각 탭에 연결(주입)한다.
+ * 학생별 시험지(정답 번호)는 감독관 화면에 보여 주지 않는다 — 감독관이 수험자와 짜고 답을 넘기는 통로가 되기 때문.
+ */
 public class MainFrame extends JFrame {
     /** 실제로는 교수자만 아는 값. 이 값이 바뀌면 시험지도 전부 달라진다. */
     private static final String SECRET_KEY = "class-2026-final-secret";
@@ -25,7 +29,7 @@ public class MainFrame extends JFrame {
     public MainFrame() {
         super("시험 공정성 보호 시스템 (프로토타입)");
 
-        List<Student> roster = Student.createRoster(40);
+        List<Student> roster = Student.createRoster(LiveSeats.ROOM_SEATS); // 시험장 한 곳: 응시자 번호 = 좌석 번호
         QuestionBank.Loaded loaded = QuestionBank.loadDefault(); // questions/ 폴더의 문제 파일
         QuestionBank bank = loaded.bank;
         System.err.println("[문제 은행] " + loaded.source);
@@ -46,14 +50,13 @@ public class MainFrame extends JFrame {
         if (sink == NullSink.INSTANCE && serverUp) sink = new HttpSuspicionSink("http://127.0.0.1:8787/exam-signal");
         System.err.println("[연동] " + sink);
         ExamTab exam = new ExamTab(roster, generator, repository, dashboard, sink);
-        PreviewTab preview = new PreviewTab(roster, generator);
 
         JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("시스템 소개", new ShowcaseTab()); // 발표용 첫 화면 (시험지·정답은 보여 주지 않음)
         tabs.addTab("① 응시 시작", exam);
         tabs.addTab("② 감독 대시보드", dashboard);
-        tabs.addTab("③ 시험지 미리보기", preview);
-        tabs.addTab("④ 감독관 확인 (좌석)", new SupervisorTab());
-        tabs.addTab("⑤ 웹캠 시연", new WebcamTab(serverUp));
+        tabs.addTab("③ 감독관 확인 (좌석)", new SupervisorTab());
+        tabs.addTab("④ 웹캠 시연", new WebcamTab(serverUp));
         setContentPane(tabs);
 
         for (String w : generator.validate()) System.err.println("[문제 은행 경고] " + w);

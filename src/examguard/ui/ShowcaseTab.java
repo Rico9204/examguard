@@ -1,0 +1,445 @@
+package examguard.ui;
+
+import examguard.fingerprint.AnswerCheck;
+import examguard.fingerprint.ExamGenerator;
+import examguard.model.ExamPaper;
+import examguard.model.QuestionBank;
+import examguard.model.Student;
+import examguard.suspicion.LiveSeats;
+import examguard.ui.cbt.CbtStyle;
+
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 발표용 소개 화면: 이 프로그램이 무엇을 하고 무엇을 하지 않는지 한 화면에 보여 준다.
+ * 시험지·정답은 보여 주지 않는다 (감독관 담합 통로가 되지 않도록). 베끼기 지목 수치는 시연 문제로 그 자리에서 계산한다.
+ */
+final class ShowcaseTab extends JPanel {
+    private static final Color GOOD = new Color(28, 133, 86);
+    private static final Color INFO = new Color(38, 99, 186);
+    private static final Color PART = new Color(200, 128, 16);
+    private static final Color FAIL = new Color(184, 58, 58);
+    private static final Color NONE = new Color(150, 158, 170);
+
+    ShowcaseTab() {
+        super(new BorderLayout());
+        setBackground(CbtStyle.BACKGROUND);
+
+        Page page = new Page();
+        page.add(header());
+        page.add(section("네 가지 보호 장치", "각 장치는 한 가지 공격만 확실하게 맡습니다. 숫자는 자체 점검(SelfTest)으로 잰 값입니다."));
+        page.add(cards());
+        page.add(section("공격 방식별 대응", "어떤 공격을 막고, 어떤 공격은 못 막는지 그대로 보여 줍니다."));
+        page.add(matrix());
+        page.add(note("실시간 AI 커닝(평소처럼 읽으며 촬영)의 촬영 자체는 소프트웨어로 막을 수 없습니다. "
+                + "소지품 검사·전파 탐지·감독관 확인 같은 하드웨어·제도 대책의 영역으로 둡니다."));
+        page.add(section("솔직한 한계와 버린 설계", "근거가 약한 기능은 넣지 않고 지웠습니다. 자세한 기록은 README와 docs/에 있습니다."));
+        page.add(bottom());
+        page.add(Box.createVerticalStrut(24));
+
+        JScrollPane scroll = new JScrollPane(page);
+        scroll.setBorder(null);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        add(scroll, BorderLayout.CENTER);
+    }
+
+    // ── 맨 위: 무엇인가 + 운영 원칙
+
+    private JComponent header() {
+        JPanel p = new JPanel(new BorderLayout(0, 10));
+        p.setBackground(CbtStyle.NAVY);
+        p.setBorder(BorderFactory.createEmptyBorder(26, 32, 24, 32));
+        JLabel title = CbtStyle.label("시험 공정성 보호 시스템", Font.BOLD, 28, Color.WHITE);
+        JTextArea sub = text("스마트 안경·초소형 카메라 부정행위에 대응하는 소프트웨어 보완재입니다. "
+                + "기기 반입은 하드웨어·감독 대책이 막고, 이 프로그램은 촬영을 어렵게 하고, 유출 출처를 남기고, 감독관이 누구를 먼저 볼지 돕습니다.",
+                15, new Color(214, 224, 240));
+        JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        chips.setOpaque(false);
+        for (String s : new String[]{"판정이 아니라 확인 우선순위", "응시자 화면엔 점수 비표시", "시험지·정답은 감독관에게도 비공개"}) {
+            chips.add(new Chip(s, Color.WHITE, new Color(255, 255, 255, 40), 13));
+        }
+        p.add(title, BorderLayout.NORTH);
+        p.add(sub, BorderLayout.CENTER);
+        p.add(chips, BorderLayout.SOUTH);
+        return p;
+    }
+
+    // ── 가운데: 보호 장치 카드 4장
+
+    private JComponent cards() {
+        int[] copy = copyStats();
+        JPanel row = new JPanel(new GridLayout(1, 4, 14, 0));
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(0, 32, 0, 32));
+        row.add(card("억제", GOOD, "부분 표시",
+                "마우스가 있는 원(또는 한 줄)만 보이고, 나머지는 글자 정보가 전혀 없는 회색 막대입니다. 사진 한 장으로 문제 전체를 찍어 갈 수 없습니다.",
+                "0.00", "원 밖에 남은 글자 정보 (예전 흐린 원은 0.22)", "① 응시 시작"));
+        row.add(card("무력화", GOOD, "개인화 시험지",
+                "모두 같은 문항을 받지만 보기 순서와 숫자는 학번·비밀키로 정해져 학생마다 다릅니다. 옆 사람 답을 베끼면 내 시험지에서는 틀립니다.",
+                copy == null ? "—" : copy[0] + " / " + copy[2],
+                copy == null ? "계산 실패" : "숫자 답 3개를 베낀 학생 지목 · 흔한 실수는 " + copy[1] + "명", "② 감독 대시보드"));
+        row.add(card("출처 확인", INFO, "식별 코드 워터마크",
+                "화면에 응시자 식별 코드를 비스듬히 깔아, 찍힌 사진·캡처가 누구 화면인지 알 수 있습니다. 코드는 수험번호의 해시라 사진에 개인정보가 남지 않습니다.",
+                "1장 = 1명", "찍힌 사진 한 장으로 누구 화면인지 확인", "① 응시 시작"));
+        row.add(card("우선순위", INFO, "감독관 보조",
+                "웹캠·응시 앱 신호와 너무 빠른 정답·답 일치를 모아, 감독관이 누구를 먼저 확인할지 좌석별로 보여 줍니다. 부정행위를 자동으로 판정하지 않습니다.",
+                LiveSeats.ROOM_SEATS + "석", "시험장 한 곳 실시간 · 최종 판단은 감독관", "③ 감독관 확인"));
+        return row;
+    }
+
+    private JComponent card(String tag, Color accent, String title, String body, String metric, String caption, String where) {
+        Card c = new Card(accent);
+        c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS));
+        c.setBorder(BorderFactory.createEmptyBorder(20, 18, 16, 18));
+        JPanel tagRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        tagRow.setOpaque(false);
+        tagRow.add(new Chip(tag, accent, CbtStyle.mix(accent, Color.WHITE, 0.86), 12));
+        tagRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, tagRow.getPreferredSize().height)); // 남는 높이를 먹지 않게
+        c.add(left(tagRow));
+        c.add(Box.createVerticalStrut(10));
+        c.add(left(CbtStyle.label(title, Font.BOLD, 18, CbtStyle.INK)));
+        c.add(Box.createVerticalStrut(8));
+        c.add(left(text(body, 13, CbtStyle.MUTED)));
+        c.add(Box.createVerticalGlue());
+        c.add(Box.createVerticalStrut(14));
+        c.add(left(CbtStyle.label(metric, Font.BOLD, 30, accent)));
+        c.add(left(text(caption, 12, CbtStyle.MUTED)));
+        c.add(Box.createVerticalStrut(12));
+        c.add(left(CbtStyle.label("시연 → " + where, Font.PLAIN, 12, CbtStyle.NAVY_LIGHT)));
+        return c;
+    }
+
+    /** 시연 문제(숫자 문항 있음)로 베끼기 검사를 그 자리에서 돌린다: {베낀 학생 지목, 흔한 실수 지목, 전체}. */
+    private static int[] copyStats() {
+        try {
+            List<Student> roster = Student.createRoster(LiveSeats.ROOM_SEATS);
+            ExamGenerator gen = ExamGenerator.createDefault(QuestionBank.createSample(), "class-2026-final-secret");
+            List<ExamPaper> papers = new ArrayList<>();
+            for (Student s : roster) papers.add(gen.generate(s));
+            int copied = 0, slip = 0;
+            for (int s = 0; s < papers.size(); s++) {
+                ExamPaper own = papers.get(s), next = papers.get((s + 1) % papers.size());
+                Map<Integer, String> c = correct(own);
+                for (int q : new int[]{0, 1, 4}) c.put(q, next.getVariants().get(q).getCorrectAnswer());
+                if (!AnswerCheck.findForeignAnswers(own, c, papers).isEmpty()) copied++;
+                Map<Integer, String> m = correct(own); // 문제 5에서 "-1"을 빼먹은 흔한 실수
+                m.put(4, String.valueOf(Integer.parseInt(own.getVariants().get(4).getCorrectAnswer()) + 1));
+                if (!AnswerCheck.findForeignAnswers(own, m, papers).isEmpty()) slip++;
+            }
+            return new int[]{copied, slip, papers.size()};
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Map<Integer, String> correct(ExamPaper p) {
+        Map<Integer, String> m = new HashMap<>();
+        for (int i = 0; i < p.getVariants().size(); i++) m.put(i, p.getVariants().get(i).getCorrectAnswer());
+        return m;
+    }
+
+    // ── 공격 방식별 대응표
+
+    private JComponent matrix() {
+        String[] cols = {"부분 표시", "개인화 시험지", "워터마크", "답안·시간 검사"};
+        String[][] rows = {
+                {"한 번에 문제 전체를 촬영", "막음", "", "출처 확인", ""},
+                {"화면을 훑으며 여러 장 녹화", "일부", "", "출처 확인", ""},
+                {"평소처럼 읽으며 실시간 촬영 → AI 풀이", "못 막음", "못 막음", "", "일부"},
+                {"촬영·캡처한 문제를 유출", "일부", "", "출처 확인", ""},
+                {"수험자끼리 답 공유·베끼기", "", "무력화", "", "감지"},
+                {"유출본을 옮겨 적어 코드 제거", "", "", "사라짐", ""},
+        };
+        Card box = new Card(null);
+        box.setLayout(new GridBagLayout());
+        box.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(6, 6, 6, 6);
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.gridy = 0;
+        g.gridx = 0;
+        g.weightx = 1.6;
+        box.add(CbtStyle.label("공격 방식", Font.BOLD, 13, CbtStyle.MUTED), g);
+        for (int c = 0; c < cols.length; c++) {
+            g.gridx = c + 1;
+            g.weightx = 1;
+            JLabel h = CbtStyle.label(cols[c], Font.BOLD, 13, CbtStyle.MUTED);
+            h.setHorizontalAlignment(SwingConstants.CENTER);
+            box.add(h, g);
+        }
+        for (int r = 0; r < rows.length; r++) {
+            g.gridy = r + 1;
+            g.gridx = 0;
+            g.weightx = 1.6;
+            box.add(CbtStyle.label(rows[r][0], Font.PLAIN, 14, CbtStyle.INK), g);
+            for (int c = 1; c < rows[r].length; c++) {
+                g.gridx = c;
+                g.weightx = 1;
+                box.add(cell(rows[r][c]), g);
+            }
+        }
+        g.gridy = rows.length + 1;
+        g.gridx = 0;
+        g.gridwidth = cols.length + 1;
+        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+        legend.setOpaque(false);
+        legend.add(dot("막음·무력화", GOOD));
+        legend.add(dot("감지·출처 확인", INFO));
+        legend.add(dot("일부", PART));
+        legend.add(dot("못 막음·사라짐", FAIL));
+        box.add(legend, g);
+        return padded(box);
+    }
+
+    private static JComponent cell(String s) {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        p.setOpaque(false);
+        if (s.isEmpty()) {
+            p.add(CbtStyle.label("·", Font.PLAIN, 14, CbtStyle.LINE));
+            return p;
+        }
+        Color c = switch (s) {
+            case "막음", "무력화" -> GOOD;
+            case "감지", "출처 확인" -> INFO;
+            case "일부" -> PART;
+            case "못 막음", "사라짐" -> FAIL;
+            default -> NONE;
+        };
+        p.add(new Chip(s, c, CbtStyle.mix(c, Color.WHITE, 0.86), 13));
+        return p;
+    }
+
+    private static JComponent dot(String text, Color c) {
+        JLabel l = CbtStyle.label(text, Font.PLAIN, 12, CbtStyle.MUTED);
+        l.setIcon(new javax.swing.Icon() {
+            public void paintIcon(Component k, Graphics g, int x, int y) {
+                g.setColor(c);
+                g.fillOval(x, y + 1, 10, 10);
+            }
+            public int getIconWidth() { return 10; }
+            public int getIconHeight() { return 12; }
+        });
+        l.setIconTextGap(6);
+        return l;
+    }
+
+    // ── 아래: 한계 / 버린 설계
+
+    private JComponent bottom() {
+        JPanel row = new JPanel(new GridLayout(1, 2, 14, 0));
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(0, 32, 0, 32));
+        row.add(list("한계", FAIL, new String[][]{
+                {"실시간 AI 커닝", "읽는 곳이 곧 보이는 곳이라 평소처럼 읽으며 찍으면 못 막습니다."},
+                {"훑어서 녹화", "부분 표시로 시간이 더 걸릴 뿐, 감지하지는 않습니다."},
+                {"너무 빠른 정답", "기준(예상 시간의 25%)이 미보정이라 실측 기록으로 다시 맞춰야 합니다."},
+                {"감독 서버 점수", "신호별 확률 값은 실측 전 가정값입니다."},
+                {"시각장애 수험자", "부분 표시를 쓸 수 없어 별도 시험실·감독이 필요합니다."},
+        }));
+        row.add(list("검토 후 버린 설계", NONE, new String[][]{
+                {"마우스 궤적 판정", "가짜 궤적으로만 맞춘 기준이라 오탐률 같은 정량 지표가 없음"},
+                {"학생별 시험지 미리보기", "감독관이 정답 번호를 보고 수험자와 짜고 맞출 통로가 됨"},
+                {"확인 질문 중계 탐지", "응답 시간 차이(노이즈)가 중계 지연(신호)보다 크고, 느린 수험자가 오탐됨"},
+                {"깜빡임 마스킹", "녹화 여러 장을 평균하면 뚫리고, 광과민성 위험 대역"},
+                {"색 열쇠 · 셀로판 안경", "컬러 카메라로 찍어 색 채널만 나누면 해독됨"},
+        }));
+        return row;
+    }
+
+    private JComponent list(String title, Color accent, String[][] items) {
+        Card c = new Card(accent);
+        c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS));
+        c.setBorder(BorderFactory.createEmptyBorder(18, 18, 16, 18));
+        c.add(left(CbtStyle.label(title, Font.BOLD, 17, CbtStyle.INK)));
+        c.add(Box.createVerticalStrut(10));
+        for (String[] it : items) {
+            c.add(left(CbtStyle.label(it[0], Font.BOLD, 14, CbtStyle.INK)));
+            c.add(left(text(it[1], 13, CbtStyle.MUTED)));
+            c.add(Box.createVerticalStrut(9));
+        }
+        return c;
+    }
+
+    // ── 공통 조각
+
+    private static JComponent section(String title, String caption) {
+        JPanel p = new JPanel();
+        p.setOpaque(false);
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBorder(BorderFactory.createEmptyBorder(26, 32, 12, 32));
+        p.add(left(CbtStyle.label(title, Font.BOLD, 20, CbtStyle.NAVY)));
+        p.add(Box.createVerticalStrut(4));
+        p.add(left(text(caption, 13, CbtStyle.MUTED)));
+        return p;
+    }
+
+    private static JComponent note(String s) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createEmptyBorder(10, 32, 0, 32));
+        JTextArea t = text("ⓘ  " + s, 13, CbtStyle.INK);
+        t.setOpaque(true);
+        t.setBackground(CbtStyle.mix(PART, Color.WHITE, 0.88));
+        t.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 4, 0, 0, PART), BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        p.add(t, BorderLayout.CENTER);
+        return p;
+    }
+
+    private static JComponent padded(JComponent inner) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createEmptyBorder(0, 32, 0, 32));
+        p.add(inner, BorderLayout.CENTER);
+        return p;
+    }
+
+    private static <T extends JComponent> T left(T c) {
+        c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return c;
+    }
+
+    /**
+     * 폭에 맞춰 줄바꿈되는 읽기 전용 글. JTextArea는 기본으로 "한 줄 폭"을 선호 크기로 내서 BoxLayout·GridLayout 안에서
+     * 한 줄로 잘린다. 그래서 선호 폭은 작게 내고, 높이는 지금 받은 폭으로 줄바꿈했을 때의 높이로 낸다.
+     */
+    private static JTextArea text(String s, float size, Color color) {
+        JTextArea t = new JTextArea(s) {
+            @Override
+            public Dimension getPreferredSize() {
+                int w = getWidth() > 0 ? getWidth() : 260;
+                setSize(w, Short.MAX_VALUE);
+                Dimension d = super.getPreferredSize();
+                setSize(w, d.height);
+                return new Dimension(60, d.height);
+            }
+
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
+        t.addComponentListener(new java.awt.event.ComponentAdapter() {
+            private int lastW = -1;
+
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                if (t.getWidth() != lastW) { // 폭이 바뀌면 줄 수가 바뀌므로 높이를 다시 잡는다
+                    lastW = t.getWidth();
+                    t.revalidate();
+                }
+            }
+        });
+        t.setEditable(false);
+        t.setFocusable(false);
+        t.setOpaque(false);
+        t.setLineWrap(true);
+        t.setWrapStyleWord(true);
+        t.setFont(CbtStyle.font(Font.PLAIN, size));
+        t.setForeground(color);
+        t.setBorder(null);
+        return t;
+    }
+
+    /** 흰 바탕 둥근 카드. accent가 있으면 위쪽에 색 띠를 그린다. */
+    private static final class Card extends JPanel {
+        private final Color accent;
+
+        Card(Color accent) {
+            this.accent = accent;
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth() - 1, h = getHeight() - 1;
+            g.setColor(new Color(0, 0, 0, 14));
+            g.fillRoundRect(1, 3, w, h - 1, 14, 14);
+            g.setColor(CbtStyle.PANEL);
+            g.fillRoundRect(0, 0, w, h - 2, 14, 14);
+            g.setColor(CbtStyle.LINE);
+            g.setStroke(new BasicStroke(1));
+            g.drawRoundRect(0, 0, w, h - 2, 14, 14);
+            if (accent != null) {
+                g.setClip(0, 0, getWidth(), 5);
+                g.setColor(accent);
+                g.fillRoundRect(0, 0, w, 14, 14, 14);
+            }
+            g.dispose();
+            super.paintComponent(g0);
+        }
+    }
+
+    /** 둥근 꼬리표 */
+    private static final class Chip extends JLabel {
+        private final Color bg;
+
+        Chip(String text, Color fg, Color bg, float size) {
+            super(text);
+            this.bg = bg;
+            setFont(CbtStyle.font(Font.BOLD, size));
+            setForeground(fg);
+            setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(bg);
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
+            g.dispose();
+            super.paintComponent(g0);
+        }
+    }
+
+    /** 세로로 쌓고 가로 폭은 창에 맞추는 스크롤 페이지 */
+    private static final class Page extends JPanel implements Scrollable {
+        Page() {
+            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+            setBackground(CbtStyle.BACKGROUND);
+        }
+
+        @Override
+        public Component add(Component c) {
+            ((JComponent) c).setAlignmentX(Component.LEFT_ALIGNMENT);
+            return super.add(c);
+        }
+
+        public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 18; }
+        public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.height - 40; }
+        public boolean getScrollableTracksViewportWidth() { return true; }
+        public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+}
