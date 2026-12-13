@@ -47,12 +47,10 @@ import java.util.regex.Matcher;
  */
 public final class QuestionFile {
     private static final List<String> KEYS = Arrays.asList(
-            "영역", "유형", "배점", "예상시간", "문제", "그림", "정답식", "조건", "정답", "오답",
+            "영역", "유형", "배점", "예상시간", "문제", "정답식", "조건", "정답", "오답",
             "영역별 문항 수", "시험 시간", "만점");
     /** 숫자 문항 검사 때 무작위로 뽑아 볼 횟수 (0으로 나누기, 만족할 수 없는 조건 찾기) */
     private static final int PROBES = 300;
-    /** 문제 그림을 두는 폴더 (문제 파일 폴더 아래) */
-    public static final String IMAGE_FOLDER = "그림";
 
     /** 파일에서 읽은 문항과 설정 */
     public static final class Result {
@@ -88,7 +86,7 @@ public final class QuestionFile {
         Map<String, String> seenIds = new HashMap<>();
         for (Path f : files) {
             List<String> lines = Files.readAllLines(f, StandardCharsets.UTF_8);
-            parse(f.getFileName().toString(), f.toAbsolutePath().getParent(), lines, result, seenIds, errors);
+            parse(f.getFileName().toString(), lines, result, seenIds, errors);
         }
         if (!errors.isEmpty()) throw new Errors(errors);
         return result;
@@ -98,7 +96,7 @@ public final class QuestionFile {
     public static Result parse(String name, String text) throws Errors {
         Result result = new Result();
         List<String> errors = new ArrayList<>();
-        parse(name, null, Arrays.asList(text.split("\r?\n", -1)), result, new HashMap<>(), errors);
+        parse(name, Arrays.asList(text.split("\r?\n", -1)), result, new HashMap<>(), errors);
         if (!errors.isEmpty()) throw new Errors(errors);
         return result;
     }
@@ -147,7 +145,7 @@ public final class QuestionFile {
         }
     }
 
-    private static void parse(String file, Path folder, List<String> lines, Result result, Map<String, String> seenIds,
+    private static void parse(String file, List<String> lines, Result result, Map<String, String> seenIds,
                               List<String> errors) {
         List<Block> blocks = new ArrayList<>();
         Block cur = null;
@@ -185,7 +183,7 @@ public final class QuestionFile {
         }
         for (Block b : blocks) {
             if (b.id.equals("설정")) settings(file, b, result, errors);
-            else question(file, folder, b, result, seenIds, errors);
+            else question(file, b, result, seenIds, errors);
         }
     }
 
@@ -215,7 +213,7 @@ public final class QuestionFile {
         return v;
     }
 
-    private static void question(String file, Path folder, Block b, Result result, Map<String, String> seenIds, List<String> errors) {
+    private static void question(String file, Block b, Result result, Map<String, String> seenIds, List<String> errors) {
         int before = errors.size();
         String where = file + ":" + b.line;
         if (b.id.isEmpty() || !b.id.matches("[\\p{L}\\p{N}_-]+")) {
@@ -295,29 +293,8 @@ public final class QuestionFile {
             errors.add(at(file, b.lineOf.get("유형"), "유형은 '숫자' 또는 '객관식'이어야 합니다: " + type));
         }
 
-        java.awt.image.BufferedImage image = null;
-        String picture = b.one("그림");
-        if (picture != null && picture.contains("\n")) {
-            errors.add(at(file, b.lineOf.get("그림"), "그림: 줄 바로 아래에 '|' 코드 줄이나 이어지는 줄을 둘 수 없습니다. 코드는 문제: 아래, 그림: 앞에 두세요"));
-        } else if (picture != null) {
-            Path base = folder != null ? folder : java.nio.file.Paths.get(QuestionBank.FOLDER);
-            Path p;
-            try {
-                p = base.resolve(IMAGE_FOLDER).resolve(picture.trim());
-            } catch (java.nio.file.InvalidPathException e) {
-                p = null;
-                errors.add(at(file, b.lineOf.get("그림"), "그림 파일 이름에 쓸 수 없는 글자가 있습니다: " + picture.trim()));
-            }
-            if (p != null) try {
-                image = Files.isRegularFile(p) ? javax.imageio.ImageIO.read(p.toFile()) : null;
-                if (image == null) errors.add(at(file, b.lineOf.get("그림"), "그림 파일이 없거나 읽을 수 없습니다 (png·jpg를 " + IMAGE_FOLDER + " 폴더에): " + p));
-            } catch (IOException e) {
-                errors.add(at(file, b.lineOf.get("그림"), "그림 파일을 읽지 못했습니다: " + p + " (" + e.getMessage() + ")"));
-            }
-        }
-
         if (q == null || errors.size() != before) return;
-        q.withCategory(category).withExpectedSeconds(seconds).withImage(image);
+        q.withCategory(category).withExpectedSeconds(seconds);
         if (!conditions.isEmpty()) q.withConstraint(v -> holds(conditions, v));
         result.questions.add(q);
     }
