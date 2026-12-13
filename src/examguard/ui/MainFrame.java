@@ -1,7 +1,5 @@
 package examguard.ui;
 
-import examguard.analysis.SuspicionScorer;
-import examguard.analysis.TrajectoryRecorder;
 import examguard.bridge.HttpSuspicionSink;
 import examguard.bridge.NullSink;
 import examguard.bridge.SuspicionSink;
@@ -33,11 +31,9 @@ public class MainFrame extends JFrame {
         System.err.println("[문제 은행] " + loaded.source);
         ExamGenerator generator = ExamGenerator.createDefault(bank, SECRET_KEY)
                 .withQuestionsPerCategory(bank.getQuestionsPerCategory());
-        TrajectoryRecorder recorder = new TrajectoryRecorder();
-        SuspicionScorer scorer = SuspicionScorer.createDefault();
         Repository repository = new FileRepository(Paths.get("data"));
 
-        DashboardTab dashboard = new DashboardTab(recorder, scorer);
+        DashboardTab dashboard = new DashboardTab();
         // 감독 서버를 이 프로세스 안에서 같이 켠다 (감독관·웹캠 탭이 점수를 직접 읽고, 카메라 감지 페이지도 같은 서버를 쓴다)
         boolean serverUp = true;
         try {
@@ -49,7 +45,7 @@ public class MainFrame extends JFrame {
         SuspicionSink sink = SuspicionSink.fromConfig(); // 주소를 따로 주면 그쪽으로 보낸다
         if (sink == NullSink.INSTANCE && serverUp) sink = new HttpSuspicionSink("http://127.0.0.1:8787/exam-signal");
         System.err.println("[연동] " + sink);
-        ExamTab exam = new ExamTab(roster, generator, recorder, scorer, repository, dashboard, sink);
+        ExamTab exam = new ExamTab(roster, generator, repository, dashboard, sink);
         PreviewTab preview = new PreviewTab(roster, generator);
 
         JTabbedPane tabs = new JTabbedPane();

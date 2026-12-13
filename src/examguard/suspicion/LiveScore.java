@@ -17,7 +17,7 @@ public final class LiveScore {
         MULTI("얼굴 2개 이상 감지", 0.08, 0.003, 6, true, "가정값(미검증)"),
         BLE("BLE 글래스 광고", SignalType.BLE.p1, SignalType.BLE.p0, 6, false, "ScoreEngine.BLE 값, 반복 가중 없음"),
         // examguard 응시 클라이언트가 보내는 신호 (POST /exam-signal). 웹캠 창(window)과 별도로 들어온다.
-        SWEEP("화면 훑기(마우스 궤적)", 0.30, 0.03, 5, false, true, "examguard 궤적 의심 점수/100, 가정값(미검증)"),
+        // (마우스 궤적 신호 SWEEP는 정량 근거가 부족해 2026-12-13에 제거. 예전 클라이언트가 보내도 모르는 신호로 무시된다)
         COPY("다른 학생 정답과 일치", 0.50, 0.005, 6, false, true, "examguard AnswerCheck(2문항 이상), 제출 때 1회, 가정값(미검증)");
 
         final String label, note;
@@ -76,7 +76,7 @@ public final class LiveScore {
     }
 
     /**
-     * examguard 신호 1건. x∈[0,1]은 증거의 세기(SWEEP=궤적 점수/100, COPY=0/1).
+     * examguard 신호 1건. x∈[0,1]은 증거의 세기(COPY=0/1).
      * 웹캠 창과 같은 우도비 식·바닥 0·상한을 쓰고, 반복 가중은 쓰지 않는다(이미 누적 점수라서).
      */
     public synchronized void observe(Signal s, double x) {

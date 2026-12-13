@@ -1,11 +1,5 @@
 package examguard;
 
-import examguard.analysis.RuleResult;
-import examguard.analysis.Sample;
-import examguard.analysis.SuspicionReport;
-import examguard.analysis.SuspicionScorer;
-import examguard.analysis.TrajectoryRecorder;
-import examguard.analysis.TrajectorySimulator;
 import examguard.bridge.ExamSignal;
 import examguard.bridge.HttpSuspicionSink;
 import examguard.bridge.NullSink;
@@ -40,7 +34,7 @@ import java.util.Map;
 
 /**
  * 화면 없이 핵심 기능을 점검하는 자체 테스트.
- *   java -cp out examguard.SelfTest              궤적 판정·베끼기 탐지 등 자체 점검
+ *   java -cp out examguard.SelfTest              시험지 생성·베끼기 탐지 등 자체 점검
  *   java -cp out examguard.SelfTest --screens 폴더   보호 방식별 화면 캡처 저장 (보고서용)
  */
 public class SelfTest {
@@ -61,26 +55,7 @@ public class SelfTest {
         System.out.println(gen.generate(roster.get(0)).getVariants().get(1).getText());
         System.out.println(gen.generate(roster.get(1)).getVariants().get(1).getText());
 
-        System.out.println("\n== 3. 궤적 판정 (읽기 vs 훑기) ==");
-        SuspicionScorer scorer = SuspicionScorer.createDefault();
-        int w = 760, h = 360;
-        for (int seed = 1; seed <= 4; seed++) {
-            List<Sample> read = TrajectorySimulator.reading(w, h, 90, 0, 0, seed);
-            print("읽기 " + seed, scorer.evaluate(read, w, h));
-        }
-        for (int radius : new int[]{60, 90, 140}) {
-            List<Sample> sweep = TrajectorySimulator.sweep(w, h, radius, 0, 0);
-            print("훑기 r=" + radius, scorer.evaluate(sweep, w, h));
-        }
-        List<Sample> mixed = new ArrayList<>(TrajectorySimulator.reading(w, h, 90, 0, 0, 9));
-        mixed.addAll(TrajectorySimulator.sweep(w, h, 90, mixed.get(mixed.size() - 1).getTime() + 500, 0));
-        print("읽다가 훑기", scorer.evaluate(mixed, w, h));
-        for (int seed = 1; seed <= 2; seed++) {
-            print("방향키 읽기" + seed, scorer.evaluate(TrajectorySimulator.keyReading(w, h, 90, 0, 0, seed), w, h));
-        }
-        print("방향키 훑기", scorer.evaluate(TrajectorySimulator.keySweep(w, h, 90, 0, 0), w, h));
-
-        System.out.println("\n== 4. 다른 학생 정답 검사 (40명 전원) ==");
+        System.out.println("\n== 3. 다른 학생 정답 검사 (40명 전원) ==");
         int slipFlagged = 0, copyFlagged = 0, oneCopyFlagged = 0;
         List<ExamPaper> papers = new ArrayList<>();
         for (Student s : roster) papers.add(gen.generate(s));
@@ -111,7 +86,7 @@ public class SelfTest {
             throw new AssertionError("TimeCalibration 기준 계산 오류 (" + same + ", " + spread + ")");
         }
 
-        System.out.println("\n== 5. 개인화 난이도 조건 (학생마다 숫자가 달라도 난이도는 유지) ==");
+        System.out.println("\n== 4. 개인화 난이도 조건 (학생마다 숫자가 달라도 난이도는 유지) ==");
         int zeroRemainder = 0, oddDiscount = 0;
         for (ExamPaper p : papers) {
             if (p.getVariants().get(0).getCorrectAnswer().equals("0")) zeroRemainder++;
@@ -122,13 +97,13 @@ public class SelfTest {
         System.out.printf("문제 1 정답 0(나머지 없음): %d명, 문제 2 할인율이 5의 배수가 아님: %d명 (둘 다 0이어야 정상)%n",
                 zeroRemainder, oddDiscount);
 
-        System.out.println("\n== 6. 부분 표시 비교: 원(줄) 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
+        System.out.println("\n== 5. 부분 표시 비교: 원(줄) 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
         outsideInfoCheck(gen.generate(roster.get(0)).getVariants().get(2));
 
-        System.out.println("\n== 7. 감독 서버 연동 (bridge): 신호 형식과 전송 ==");
+        System.out.println("\n== 6. 감독 서버 연동 (bridge): 신호 형식과 전송 ==");
         bridgeCheck();
 
-        System.out.println("\n== 8. 문제 파일 (questions/*.txt) ==");
+        System.out.println("\n== 7. 문제 파일 (questions/*.txt) ==");
         questionFileCheck(roster);
 
         if (args.length >= 2 && args[0].equals("--screens")) {
@@ -140,7 +115,7 @@ public class SelfTest {
                     new ZeroInfoSpotlightLayer(), new LineRulerLayer()};
             String[] names = {"plain", "spotlight", "zeroinfo", "linemode"};
             for (int i = 0; i < layers.length; i++) {
-                ExamPanel panel = new ExamPanel(new TrajectoryRecorder());
+                ExamPanel panel = new ExamPanel();
                 panel.setLayer(layers[i]);
                 panel.showQuestion(v, 2);
                 panel.setRadius(90);
@@ -269,12 +244,9 @@ public class SelfTest {
      * 서버가 꺼져 있을 때도 예외 없이 넘어가는지(시험이 멈추지 않는지) 본다.
      */
     static void bridgeCheck() throws Exception {
-        SuspicionReport enough = new SuspicionReport(81, "높음", new ArrayList<>(), 300, "마우스 300", true);
-        SuspicionReport few = new SuspicionReport(90, "판단 불가", new ArrayList<>(), 5, "마우스 5", false);
-        String json = ExamSignal.window(7, 3, enough, List.of("깜빡임 끄기 \"F2\" 사용")).toJson();
-        System.out.println("응시 중 신호: " + json);
-        System.out.println("표본 부족 시 SWEEP 생략: " + ExamSignal.window(7, 1, few, List.of()).toJson());
-        NullSink.INSTANCE.emit(ExamSignal.window(7, 3, enough, List.of())); // 아무 일도 없어야 정상
+        String json = ExamSignal.window(7, 3, List.of("깜빡임 끄기 \"F2\" 사용")).toJson();
+        System.out.println("응시 중 신호 (점수 없음, 좌석 유지·참고 사항): " + json);
+        NullSink.INSTANCE.emit(ExamSignal.window(7, 3, List.of())); // 아무 일도 없어야 정상
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         BlockingQueue<String> got = new LinkedBlockingQueue<>();
@@ -288,7 +260,7 @@ public class SelfTest {
         int port = server.getAddress().getPort();
         try {
             new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal")
-                    .emit(ExamSignal.window(7, 3, enough, List.of("깜빡임 끄기 \"F2\" 사용")));
+                    .emit(ExamSignal.window(7, 3, List.of("깜빡임 끄기 \"F2\" 사용")));
             String received = got.poll(5, TimeUnit.SECONDS);
             System.out.println("임시 서버 수신: " + (received == null ? "실패 (5초 안에 도착하지 않음)" : received));
             System.out.println("보낸 내용과 같음: " + (received != null && received.endsWith(json)));
@@ -298,7 +270,7 @@ public class SelfTest {
         }
 
         long t0 = System.nanoTime(); // 서버가 꺼진 주소로 보내도 즉시 반환되어야 한다 (비동기)
-        new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal").emit(ExamSignal.window(7, 4, enough, List.of()));
+        new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal").emit(ExamSignal.window(7, 4, List.of()));
         System.out.printf("서버 꺼짐: emit 반환까지 %.1fms (시험 화면을 막지 않음)%n", (System.nanoTime() - t0) / 1e6);
         Thread.sleep(500); // 실패 로그 한 줄이 찍히는지 확인용
     }
@@ -373,19 +345,11 @@ public class SelfTest {
     }
 
     private static ExamPanel panelFor(ProtectionLayer layer, QuestionVariant v) {
-        ExamPanel p = new ExamPanel(new TrajectoryRecorder());
+        ExamPanel p = new ExamPanel();
         p.setLayer(layer);
         p.setRadius(90);
         p.showQuestion(v, 2);
         return p;
-    }
-
-    private static void print(String label, SuspicionReport r) {
-        StringBuilder sb = new StringBuilder();
-        for (RuleResult rr : r.getResults()) {
-            sb.append(String.format(" | %s %.0f (%s)", rr.getRuleName(), rr.getScore() * 100, rr.getDetail()));
-        }
-        System.out.printf("%-10s 총점 %3d %-4s 점 %5d개%s%n", label, r.getTotal(), r.getLevel(), r.getSampleCount(), sb);
     }
 
     /** 영역(category) → 문항 수 */

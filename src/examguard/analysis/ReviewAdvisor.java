@@ -23,12 +23,9 @@ public final class ReviewAdvisor {
     private ReviewAdvisor() {}
 
     public static List<String> advise(ExamPaper paper, Map<Integer, String> answers, long[] timeSpentMs,
-                                      SuspicionReport report, List<String> foreignAnswers, boolean keyboardMode) {
+                                      List<String> foreignAnswers, boolean keyboardMode) {
         List<String> flags = new ArrayList<>();
 
-        if (report.isSufficient() && report.getTotal() >= 70) {
-            flags.add("화면을 빠르게 훑는 행동 (의심 점수 " + report.getTotal() + ") — 녹화 시도 가능성, 궤적 재생으로 확인");
-        }
         for (String f : foreignAnswers) {
             flags.add("다른 학생 정답과 일치: " + f);
         }
