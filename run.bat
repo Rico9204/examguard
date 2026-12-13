@@ -2,9 +2,11 @@
 rem Compile and run (Windows). ASCII only so it works in any console code page.
 rem Uses java.exe from the SAME folder as javac.exe, so an older Java on PATH cannot break it.
 rem
-rem   run.bat              exam client only (no server needed)
-rem   run.bat linked       exam client that sends signals to the supervisor server (start "run.bat supervisor" first)
-rem   run.bat supervisor   supervisor server: webcam demo http://localhost:8787/  dashboard http://localhost:8787/dashboard
+rem   run.bat              choose a mode on the first screen (student / admin)
+rem   run.bat student      student mode: enter exam number, take the exam (sends signals to the admin PC server)
+rem   run.bat admin        admin mode: supervisor tabs + built-in supervisor server + webcam
+rem   run.bat linked       same as student (kept for old notes)
+rem   run.bat supervisor   supervisor server only (no window): webcam demo http://localhost:8787/  dashboard http://localhost:8787/dashboard
 rem   run.bat leak         leaked-photo tracing page http://localhost:8788/
 rem   run.bat selftest     self tests (exam client + supervisor)
 cd /d "%~dp0"
@@ -31,7 +33,10 @@ copy /y src\examguard\suspicion\*.html out\examguard\suspicion\ >nul
 
 set "JOPTS=-Dfile.encoding=UTF-8"
 set "MAIN=examguard.Main"
-if /i "%~1"=="linked" set "JOPTS=%JOPTS% -Dexamguard.signal.url=http://127.0.0.1:8787/exam-signal"
+set "MODE="
+if /i "%~1"=="student" set "MODE=student"
+if /i "%~1"=="linked" set "MODE=student"
+if /i "%~1"=="admin" set "MODE=admin"
 if /i "%~1"=="supervisor" set "MAIN=examguard.suspicion.DemoServer"
 if /i "%~1"=="leak" set "MAIN=examguard.suspicion.LeakServer"
 if /i "%~1"=="selftest" (
@@ -42,7 +47,7 @@ if /i "%~1"=="selftest" (
 )
 
 echo Starting %MAIN% ... (keep this window open; errors will be shown here)
-"%JDKBIN%java" %JOPTS% -cp out %MAIN%
+"%JDKBIN%java" %JOPTS% -cp out %MAIN% %MODE%
 if errorlevel 1 (
   echo.
   echo [ERROR] The program stopped with an error. Copy the messages above.
