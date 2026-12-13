@@ -18,8 +18,6 @@ import java.util.List;
 public final class QuestionRenderer {
     public static final int MIN_HEIGHT = 320;
     private static final int MARGIN = 32;
-    /** 그림 위아래 여백 */
-    private static final int PICTURE_GAP = 12;
 
     private QuestionRenderer() {}
 
@@ -41,15 +39,7 @@ public final class QuestionRenderer {
             choiceLines.addAll(wrap(ExamPaper.CIRCLED[j] + "  " + v.getChoices().get(j), fm, textWidth - 24));
         }
 
-        // 그림: 원래 크기, 글 폭보다 넓으면 비율을 지켜 줄인다
-        BufferedImage picture = v.getSource().getImage();
-        int pw = 0, ph = 0;
-        if (picture != null) {
-            pw = Math.min(picture.getWidth(), textWidth);
-            ph = Math.max(1, picture.getHeight() * pw / picture.getWidth());
-        }
-
-        int height = MARGIN + hm.getHeight() + 14 + lines.size() * lineHeight + (picture == null ? 0 : PICTURE_GAP * 2 + ph)
+        int height = MARGIN + hm.getHeight() + 14 + lines.size() * lineHeight
                 + (choiceLines.isEmpty() ? 0 : 18 + choiceLines.size() * lineHeight) + MARGIN;
         height = Math.max(height, MIN_HEIGHT);
 
@@ -71,13 +61,6 @@ public final class QuestionRenderer {
         for (String line : lines) {
             g.drawString(line, MARGIN, y + fm.getAscent());
             y += lineHeight;
-        }
-        if (picture != null) {
-            y += PICTURE_GAP;
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g.drawImage(picture, MARGIN, y, pw, ph, null);
-            y += ph + PICTURE_GAP;
         }
         if (!choiceLines.isEmpty()) {
             y += 18;
