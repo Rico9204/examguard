@@ -13,7 +13,6 @@ public class SessionResult {
     private final ExamPaper paper;
     private final Map<Integer, String> answers;
     private final int score;
-    private final List<String> foreignAnswers;
     private final List<String> reviewFlags;
     private final long[] timeSpentMs;
     private final boolean keyboardMode;
@@ -21,12 +20,11 @@ public class SessionResult {
     private final long submittedAt;
 
     public SessionResult(ExamPaper paper, Map<Integer, String> answers, int score,
-                         List<String> foreignAnswers, List<String> reviewFlags,
+                         List<String> reviewFlags,
                          long[] timeSpentMs, boolean keyboardMode, long startedAt, long submittedAt) {
         this.paper = paper;
         this.answers = Collections.unmodifiableMap(new HashMap<>(answers));
         this.score = score;
-        this.foreignAnswers = Collections.unmodifiableList(new ArrayList<>(foreignAnswers));
         this.reviewFlags = Collections.unmodifiableList(new ArrayList<>(reviewFlags));
         this.timeSpentMs = timeSpentMs.clone();
         this.keyboardMode = keyboardMode;
@@ -38,8 +36,6 @@ public class SessionResult {
     /** 문항 번호(0부터) → 적은 답 */
     public Map<Integer, String> getAnswers() { return answers; }
     public int getScore() { return score; }
-    /** 다른 학생 시험지의 정답과 일치한 답 (답 공유 의심) */
-    public List<String> getForeignAnswers() { return foreignAnswers; }
     /** 감독관 확인 권장 항목 (판정 아님) */
     public List<String> getReviewFlags() { return reviewFlags; }
     public long[] getTimeSpentMs() { return timeSpentMs.clone(); }

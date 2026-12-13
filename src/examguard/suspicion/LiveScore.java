@@ -15,24 +15,16 @@ public final class LiveScore {
         TOUCH("손-얼굴 접촉", SignalType.TEMPLE.p1, SignalType.TEMPLE.p0, 7, true, "ScoreEngine.TEMPLE 값, 상한 상향"),
         SEAT("자리 이탈(얼굴·어깨 없음)", 0.15, 0.02, 6, true, "가정값(미검증)"),
         MULTI("얼굴 2개 이상 감지", 0.08, 0.003, 6, true, "가정값(미검증)"),
-        BLE("BLE 글래스 광고", SignalType.BLE.p1, SignalType.BLE.p0, 6, false, "ScoreEngine.BLE 값, 반복 가중 없음"),
-        // examguard 응시 클라이언트가 보내는 신호 (POST /exam-signal). 웹캠 창(window)과 별도로 들어온다.
-        // (마우스 궤적 신호 SWEEP는 정량 근거가 부족해 2026-12-13에 제거. 예전 클라이언트가 보내도 모르는 신호로 무시된다)
-        COPY("다른 학생 정답과 일치", 0.50, 0.005, 6, false, true, "examguard AnswerCheck(2문항 이상), 제출 때 1회, 가정값(미검증)");
+        BLE("BLE 글래스 광고", SignalType.BLE.p1, SignalType.BLE.p0, 6, false, "ScoreEngine.BLE 값, 반복 가중 없음");
+        // examguard 응시 클라이언트(POST /exam-signal)는 점수 신호 없이 좌석 유지·참고 사항·제출만 보낸다.
+        // (궤적 신호 SWEEP는 2026-12-13, 정답 일치 신호 COPY는 2026-12-14에 제거. 예전 클라이언트가 보내도 무시된다)
 
         final String label, note;
         final double p1, p0, cap;
         final boolean webcam;
-        /** true면 웹캠 창(window)에서는 건드리지 않고 {@link #observe}로만 들어온다 (안 잡힌 창마다 감점되지 않도록). */
-        final boolean external;
 
         Signal(String label, double p1, double p0, double cap, boolean webcam, String note) {
-            this(label, p1, p0, cap, webcam, false, note);
-        }
-
-        Signal(String label, double p1, double p0, double cap, boolean webcam, boolean external, String note) {
-            this.label = label; this.p1 = p1; this.p0 = p0; this.cap = cap; this.webcam = webcam;
-            this.external = external; this.note = note;
+            this.label = label; this.p1 = p1; this.p0 = p0; this.cap = cap; this.webcam = webcam; this.note = note;
         }
     }
 
@@ -58,7 +50,6 @@ public final class LiveScore {
     public synchronized void window(Set<Signal> seen) {
         String now = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
         for (Signal s : Signal.values()) {
-            if (s.external) continue;
             boolean x = seen.contains(s);
             Deque<Boolean> h = history.get(s.ordinal());
             h.addLast(x);
@@ -73,17 +64,6 @@ public final class LiveScore {
                 if (events.size() > 300) events.removeLast();
             }
         }
-    }
-
-    /**
-     * examguard 신호 1건. x∈[0,1]은 증거의 세기(COPY=0/1).
-     * 웹캠 창과 같은 우도비 식·바닥 0·상한을 쓰고, 반복 가중은 쓰지 않는다(이미 누적 점수라서).
-     */
-    public synchronized void observe(Signal s, double x) {
-        double v = Mathx.clip(x, 0, 1);
-        double d = ScoreEngine.llr(v, s.p1, s.p0);
-        raw[s.ordinal()] = Mathx.clip(raw[s.ordinal()] + d, 0, s.cap);
-        if (d > 0) addEvent(String.format(Locale.US, "%s (x=%.2f)", s.label, v), d);
     }
 
     /** 감독관 참고 사항(점수 0). 같은 문장은 한 번만 남긴다 — examguard는 매 창마다 누적 목록을 보내기 때문. */

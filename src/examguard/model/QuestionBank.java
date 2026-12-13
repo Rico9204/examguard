@@ -106,26 +106,24 @@ public class QuestionBank {
     }
 
     /**
-     * 시연용 문제 6개 (합계 100점). {{x:lo-hi}}는 학생마다 다른 숫자가 들어가는 자리다.
-     * questions/기본문제.txt와 같은 내용이다(SelfTest 8번이 학생 40명 시험지가 똑같은지 확인).
+     * 시연용 문제 6개 (합계 100점).
+     * questions/시연/기본문제.txt와 같은 내용이다(SelfTest 6번이 학생 40명 시험지가 똑같은지 확인).
      * 문제 파일을 못 읽을 때의 대체용이며, 문제 추가는 파일에서 한다.
      */
     public static QuestionBank createSample() {
         QuestionBank bank = new QuestionBank();
 
         bank.add(new NumericQuestion("Q1",
-                "한 반 학생 {{a:21-39}}명이 {{b:4-9}}명씩 조를 이룰 때, "
+                "한 반 학생 31명이 6명씩 조를 이룰 때, "
                 + "조에 들어가지 못하는 학생 수를 구하시오.",
-                15, v -> v.get("a") % v.get("b"))
-                .withConstraint(v -> v.get("a") % v.get("b") != 0) // 나머지 0은 더 쉬우므로 제외
+                15, 1)
                 .withExpectedSeconds(60)
                 .withCategory("수리"));
 
         bank.add(new NumericQuestion("Q2",
-                "정가 {{p:12-48}},000원인 운동화를 {{d:15-35}}% 할인받아 샀다. "
+                "정가 36,000원인 운동화를 25% 할인받아 샀다. "
                 + "실제로 지불한 금액은 몇 원인지 답하시오.",
-                20, v -> v.get("p") * 10 * (100 - v.get("d")))
-                .withConstraint(v -> v.get("d") % 5 == 0) // 17%처럼 암산이 어려운 할인율 제외
+                20, 27000)
                 .withExpectedSeconds(90)
                 .withCategory("수리"));
 
@@ -144,9 +142,9 @@ public class QuestionBank {
                 .withCategory("자바"));
 
         bank.add(new NumericQuestion("Q5",
-                "int[] arr = new int[{{n:12-30}}]; 일 때, "
+                "int[] arr = new int[20]; 일 때, "
                 + "마지막 원소의 인덱스는 얼마인가?",
-                15, v -> v.get("n") - 1)
+                15, 19)
                 .withExpectedSeconds(40)
                 .withCategory("자바"));
 

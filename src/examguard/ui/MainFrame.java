@@ -31,7 +31,7 @@ public class MainFrame extends JFrame implements StudentFrame.Host {
     private int savedState;
     private boolean split;
 
-    MainFrame(App app, ExamSettings settings, boolean serverUp) {
+    MainFrame(App app, ExamSetup setup, ExamSettings settings, boolean serverUp) {
         super("시험 공정성 보호 시스템 · 감독관");
         this.app = app;
         live = new LiveTab(serverUp);
@@ -51,7 +51,7 @@ public class MainFrame extends JFrame implements StudentFrame.Host {
         root.add(bar, BorderLayout.NORTH);
 
         tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT); // 나란히 보기로 창이 좁아져도 탭이 여러 줄로 쌓이지 않게
-        tabs.addTab("시스템 소개", new ShowcaseTab()); // 발표용 첫 화면 (시험지·정답은 보여 주지 않음)
+        tabs.addTab("시스템 소개", new ShowcaseTab(setup)); // 발표용 첫 화면 (시험지·정답은 보여 주지 않음)
         tabs.addTab("실시간 감독", live);
         tabs.addTab("제출 결과", results);
         tabs.addTab("시험 설정", new SettingsTab(settings, app.demo()));

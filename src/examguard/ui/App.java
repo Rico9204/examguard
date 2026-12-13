@@ -39,7 +39,7 @@ public final class App {
                 System.err.println("[감독 서버] 켜지 못했습니다: " + e.getMessage());
             }
         }
-        admin = mode == Mode.STUDENT ? null : new MainFrame(this, settings, serverUp);
+        admin = mode == Mode.STUDENT ? null : new MainFrame(this, setup, settings, serverUp);
 
         if (mode == Mode.ADMIN) {
             runner = null;
@@ -50,7 +50,7 @@ public final class App {
                 sink = new HttpSuspicionSink("http://127.0.0.1:8787/exam-signal");
             }
             System.err.println("[연동] " + sink);
-            runner = new ExamRunner(setup.roster, setup.generator, setup.repository, sink);
+            runner = new ExamRunner(setup.generator, setup.repository, sink);
             student = new StudentFrame(this, setup, runner, settings, admin);
         }
 

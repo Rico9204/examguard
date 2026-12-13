@@ -1,29 +1,24 @@
 package examguard.model;
 
-import examguard.fingerprint.NumberMark;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/** 한 학생에게 배부되는 개인화 시험지. 베끼기 탐지에 쓰는 숫자 표시도 함께 가진다. */
+/** 한 학생에게 배부되는 개인화 시험지 (문항·문항 순서·보기 순서가 학생마다 다르다). */
 public class ExamPaper {
     public static final String[] CIRCLED = {"①", "②", "③", "④", "⑤", "⑥"};
 
     private final Student student;
     private final List<QuestionVariant> variants;
-    private final List<NumberMark> numberMarks;
 
-    public ExamPaper(Student student, List<QuestionVariant> variants, List<NumberMark> numberMarks) {
+    public ExamPaper(Student student, List<QuestionVariant> variants) {
         this.student = student;
         this.variants = Collections.unmodifiableList(new ArrayList<>(variants));
-        this.numberMarks = Collections.unmodifiableList(new ArrayList<>(numberMarks));
     }
 
     public Student getStudent() { return student; }
     public List<QuestionVariant> getVariants() { return variants; }
-    public List<NumberMark> getNumberMarks() { return numberMarks; }
 
     /** answers: 문항 번호(0부터) → 학생이 적은 답 */
     public int grade(Map<Integer, String> answers) {

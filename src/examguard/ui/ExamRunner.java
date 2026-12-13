@@ -9,7 +9,6 @@ import examguard.data.Repository;
 import examguard.data.SessionResult;
 import examguard.display.ProtectionLayer;
 import examguard.exam.ExamSession;
-import examguard.fingerprint.AnswerCheck;
 import examguard.fingerprint.ExamGenerator;
 import examguard.model.ExamPaper;
 import examguard.model.Student;
@@ -20,7 +19,6 @@ import javax.swing.Timer;
 import java.awt.Component;
 import java.io.IOException;
 import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -51,8 +49,6 @@ final class ExamRunner {
     }
 
     private final ExamGenerator generator;
-    /** 베끼기 검사(AnswerCheck)용 명단 전체 시험지 — 같은 시드라 다시 만들어도 같다 */
-    private final List<ExamPaper> allPapers = new ArrayList<>();
     private final Repository repository;
     /** 감독 서버 연동 출구. NullSink = 단독 실행 */
     private final SuspicionSink sink;
@@ -64,11 +60,10 @@ final class ExamRunner {
     /** 마지막으로 보낸 경과 분 (-1 = 아직 안 보냄) */
     private int lastSignalMinute = -1;
 
-    ExamRunner(List<Student> roster, ExamGenerator generator, Repository repository, SuspicionSink sink) {
+    ExamRunner(ExamGenerator generator, Repository repository, SuspicionSink sink) {
         this.generator = generator;
         this.repository = repository;
         this.sink = sink;
-        for (Student s : roster) allPapers.add(generator.generate(s));
     }
 
     boolean isRunning() {
@@ -111,11 +106,10 @@ final class ExamRunner {
     private void finish(ExamSession session) {
         ExamPaper paper = session.getPaper();
         int score = paper.grade(session.getAnswers());
-        List<String> foreign = AnswerCheck.findForeignAnswers(paper, session.getAnswers(), allPapers);
         long[] times = session.getTimeSpentMs();
         List<String> flags = ReviewAdvisor.advise(paper, session.getAnswers(), times,
-                foreign, session.isKeyboardMode());
-        SessionResult result = new SessionResult(paper, session.getAnswers(), score, foreign,
+                session.isKeyboardMode());
+        SessionResult result = new SessionResult(paper, session.getAnswers(), score,
                 flags, times, session.isKeyboardMode(), session.getStartedAt(), System.currentTimeMillis());
         autoSave.delete(paper.getStudent().getStudentNo());
 
