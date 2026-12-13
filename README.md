@@ -74,9 +74,11 @@ JDK 17 이상이 필요합니다(감독 서버 코드가 record·switch 식을 �
 
 | 명령 (Windows `run.bat` / macOS·Linux `./run.sh`) | 내용 |
 |---|---|
-| `run.bat` | 응시 클라이언트 단독 (서버 불필요) |
-| `run.bat supervisor` | 감독 서버: 웹캠 시연 http://localhost:8787/ · 감독관 화면 http://localhost:8787/dashboard |
-| `run.bat linked` | 감독 서버로 신호를 보내는 응시 클라이언트 (먼저 `supervisor`를 켜 둠) |
+| `run.bat` | 처음 화면에서 **수험자 / 감독관** 모드를 고름 |
+| `run.bat student` | **수험자 모드**: 수험번호 입력 → CBT 시험 창. 감독 탭은 보이지 않고, 감독관 PC의 서버(127.0.0.1:8787)로 신호를 보냄 |
+| `run.bat admin` | **감독관 모드**: 아래 "화면 구성"의 탭 전부 + 내장 감독 서버 + 웹캠 |
+| `run.bat supervisor` | 감독 서버만 (창 없음): 웹캠 시연 http://localhost:8787/ · 감독관 화면 http://localhost:8787/dashboard |
+| `run.bat linked` | `student`와 같음 (예전 안내용) |
 | `run.bat leak` | 유출 사진 추적 (줄 간격 워터마크) http://localhost:8788/ |
 | `run.bat selftest` | 자체 점검 두 가지 (응시 클라이언트 + 감독 서버) |
 
@@ -135,6 +137,15 @@ JDK 17 이상이 필요합니다(감독 서버 코드가 record·switch 식을 �
 - **문제는 팀이 직접 써야 합니다**(기출 문장을 옮기면 표절).
 
 ## 화면 구성
+
+실행하면 먼저 **수험자 / 감독관** 중 하나를 고릅니다(`run.bat student`·`run.bat admin`으로 바로 켤 수도 있음).
+
+- **수험자 모드** (`StudentFrame`): 수험번호 8자리를 넣으면 바로 CBT 시험 창이 열립니다. 감독 탭·점수·좌석·웹캠은 보이지 않습니다. 보호 방식은 부분 표시(원)로 고정이고, 편의 제공(방향키)은 감독관 모드에서만 켤 수 있습니다. 제출하거나 중단하면 입장 화면으로 돌아오며 점수는 보여 주지 않습니다. 신호는 감독관 PC의 서버로 보내고, 서버가 꺼져 있어도 시험은 그대로 진행됩니다.
+- **감독관 모드** (`MainFrame`): 아래 탭 전부. ① 응시 시작은 감독관 PC에서 시험 창을 직접 여는 **시연용**입니다.
+- 한 PC에서 둘 다 보려면 감독관 모드를 먼저 켜고(서버 시작), 수험자 모드를 하나 더 켭니다.
+- 감독관 모드에 비밀번호는 아직 없습니다. 수험자 PC에서는 `run.bat student`로 켜 두는 것을 전제로 합니다.
+
+감독관 모드 탭:
 
 | 탭 | 하는 일 |
 | --- | --- |
@@ -250,7 +261,7 @@ examguard
 ├─ bridge        SuspicionSink(인터페이스) ← NullSink / HttpSuspicionSink, ExamSignal (감독 서버로 보낼 신호)
 ├─ suspicion     감독 서버 (동료 코드 이식): DemoServer, LiveSeats·LiveScore, ExamSignalMessage,
 │                ScoreEngine·SignalType(합성 실험), LineShiftWatermark·LeakServer, Dashboard, Experiments …
-└─ ui            MainFrame, ShowcaseTab(소개), ExamTab, DashboardTab, SupervisorTab, WebcamTab, SideBySideTab(나란히 보기), ScoreView, SeatGrid, CameraView·CameraScorePanel(웹캠 화면), CameraBrowser(카메라 창 실행)
+└─ ui            ModeChooser(모드 고르기), StudentFrame(수험자 모드), MainFrame(감독관 모드), ExamRunner(시험 진행), ExamSetup(명단·문제 은행), ShowcaseTab(소개), ExamTab, DashboardTab, SupervisorTab, WebcamTab, SideBySideTab(나란히 보기), ScoreView, SeatGrid, CameraView·CameraScorePanel(웹캠 화면), CameraBrowser(카메라 창 실행)
    └─ cbt        CbtExamFrame, OmrRow·OmrBubble(답안 표기란), CalculatorDialog, CbtStyle, WrapLayout
 ```
 
