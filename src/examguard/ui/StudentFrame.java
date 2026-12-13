@@ -1,10 +1,6 @@
 package examguard.ui;
 
-import examguard.bridge.HttpSuspicionSink;
-import examguard.bridge.NullSink;
-import examguard.bridge.SuspicionSink;
 import examguard.data.SessionResult;
-import examguard.display.ZeroInfoSpotlightLayer;
 import examguard.model.Student;
 import examguard.ui.cbt.CbtExamFrame;
 import examguard.ui.cbt.CbtStyle;
@@ -26,27 +22,39 @@ import java.awt.Font;
 import java.awt.GridBagLayout;
 
 /**
- * 수험자 모드: 수험번호를 넣고 바로 CBT 시험 창으로 들어간다. 감독관 탭(점수·좌석·웹캠)은 없다.
- * 보호 방식은 부분 표시(원)로 고정이고, 편의 제공(방향키 이동)은 감독관 모드에서만 켤 수 있다.
- * 감독 서버(감독관 모드가 켬)로 신호를 보낸다. 서버가 꺼져 있어도 시험은 그대로 진행된다.
+ * 수험자 화면: 수험번호를 넣고 바로 CBT 시험 창으로 들어간다. 점수·좌석·웹캠은 보이지 않는다.
+ * 보호 방식·원 크기·편의 제공은 감독관 화면의 [시험 설정]을 따른다 (수험자 전용 실행에서는 기본값: 부분 표시, 90px, 편의 제공 없음).
+ * 시연 실행에서는 위쪽 [감독관 화면으로] 버튼으로 감독관 화면과 오간다.
  */
 public class StudentFrame extends JFrame {
-    /** 기본 원 크기 (감독관 모드 ① 탭의 기본값과 같다) */
-    private static final int RADIUS = 90;
+    /** 수험자 화면에서 연 시험을 감독관 화면에 알린다 (시험 진행 소식 + 나란히 보기) */
+    interface Host extends ExamRunner.Listener {
+        /** 시험 창이 열렸다 (나란히 보기를 켰을 때만) */
+        default void opened(CbtExamFrame frame, Student student) {
+        }
+
+        /** 시험 창이 닫혔다 */
+        default void closed(boolean submitted) {
+        }
+    }
+
+    private static final Host NO_HOST = new Host() {
+    };
 
     private final ExamSetup setup;
     private final ExamRunner runner;
+    private final ExamSettings settings;
+    private final Host host;
     private final JTextField numberField = new JTextField(12);
     private final JLabel message = CbtStyle.label(" ", Font.PLAIN, 14, CbtStyle.MUTED);
     private final JButton startButton = CbtStyle.button("시험 시작", CbtStyle.NAVY, Color.WHITE);
 
-    public StudentFrame(ExamSetup setup) {
+    StudentFrame(App app, ExamSetup setup, ExamRunner runner, ExamSettings settings, Host host) {
         super("CBT 시험 · 수험자");
         this.setup = setup;
-        SuspicionSink sink = SuspicionSink.fromConfig(); // 감독 서버 주소를 따로 주면 그쪽으로 보낸다
-        if (sink == NullSink.INSTANCE) sink = new HttpSuspicionSink("http://127.0.0.1:8787/exam-signal");
-        System.err.println("[연동] " + sink);
-        runner = new ExamRunner(setup.roster, setup.generator, setup.repository, sink);
+        this.runner = runner;
+        this.settings = settings;
+        this.host = host == null ? NO_HOST : host;
 
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(CbtStyle.BACKGROUND);
@@ -54,7 +62,14 @@ public class StudentFrame extends JFrame {
         head.setBackground(CbtStyle.NAVY);
         head.setBorder(BorderFactory.createEmptyBorder(16, 24, 16, 24));
         head.add(CbtStyle.label(CbtExamFrame.EXAM_TITLE, Font.BOLD, 20, Color.WHITE), BorderLayout.WEST);
-        head.add(CbtStyle.label("수험자 입장", Font.PLAIN, 14, new Color(214, 224, 240)), BorderLayout.EAST);
+        if (app.demo()) {
+            JButton toAdmin = CbtStyle.button("감독관 화면으로 ▶", Color.WHITE, CbtStyle.NAVY);
+            toAdmin.setFont(CbtStyle.font(Font.BOLD, 13));
+            toAdmin.addActionListener(e -> app.showAdmin());
+            head.add(toAdmin, BorderLayout.EAST);
+        } else {
+            head.add(CbtStyle.label("수험자 입장", Font.PLAIN, 14, new Color(214, 224, 240)), BorderLayout.EAST);
+        }
         root.add(head, BorderLayout.NORTH);
 
         JPanel center = new JPanel(new GridBagLayout());
@@ -67,15 +82,13 @@ public class StudentFrame extends JFrame {
         startButton.setPreferredSize(new Dimension(160, 46));
         startButton.addActionListener(e -> start());
         numberField.addActionListener(e -> start()); // Enter로도 시작
+        fill(setup.roster.get(0)); // 시연용: 첫 번호를 채워 두어 바로 [시험 시작]
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1120, 780);
         setLocationRelativeTo(null);
         setExtendedState(JFrame.MAXIMIZED_BOTH);
-        SwingUtilities.invokeLater(() -> {
-            setup.showQuestionFileErrors(this);
-            numberField.requestFocusInWindow();
-        });
+        SwingUtilities.invokeLater(numberField::requestFocusInWindow);
     }
 
     private JPanel card() {
@@ -101,6 +114,9 @@ public class StudentFrame extends JFrame {
         c.add(left(message));
         c.add(Box.createVerticalStrut(16));
         c.add(left(CbtStyle.label("수험번호가 맞는데 들어가지지 않으면 손을 들어 감독관에게 알리세요.", Font.PLAIN, 13, CbtStyle.MUTED)));
+        c.add(Box.createVerticalStrut(4));
+        c.add(left(CbtStyle.label("시연용 수험번호: " + setup.roster.get(0).getStudentNo() + " ~ " + setup.roster.get(setup.roster.size() - 1).getStudentNo()
+                + " (좌석 번호 1~" + setup.roster.size() + "만 넣어도 됩니다)", Font.PLAIN, 13, CbtStyle.NAVY_LIGHT)));
         return c;
     }
 
@@ -118,28 +134,58 @@ public class StudentFrame extends JFrame {
             numberField.requestFocusInWindow();
             return;
         }
-        CbtExamFrame frame = runner.open(this, student, new ZeroInfoSpotlightLayer(), RADIUS, false,
+        CbtExamFrame frame = runner.open(this, student, settings.layer, settings.radius, settings.keyboard,
                 new ExamRunner.Listener() {
                     @Override
+                    public void started(Student s, int questionCount) {
+                        host.started(s, questionCount);
+                    }
+
+                    @Override
+                    public void questionChanged(int index) {
+                        host.questionChanged(index);
+                    }
+
+                    @Override
                     public void finished(SessionResult result, String savedTo) {
-                        back("답안을 제출했습니다. 수고하셨습니다.", CbtStyle.NAVY);
+                        host.finished(result, savedTo);
+                        back("답안을 제출했습니다. 수고하셨습니다.", CbtStyle.NAVY, next(student));
+                        host.closed(true);
                     }
 
                     @Override
                     public void aborted() {
-                        back("시험을 중단했습니다. 같은 수험번호로 다시 들어오면 이어서 응시할 수 있습니다.", CbtStyle.MUTED);
+                        host.aborted();
+                        back("시험을 중단했습니다. 같은 수험번호로 다시 들어오면 이어서 응시할 수 있습니다.", CbtStyle.MUTED, student);
+                        host.closed(false);
                     }
                 });
         setVisible(false);
         frame.setVisible(true);
+        if (settings.sideBySide) host.opened(frame, student); // 시연: 왼쪽 시험 창, 오른쪽 실시간 감독
     }
 
-    /** 시험이 끝나면 입장 화면으로 돌아온다 (점수는 수험자에게 보여 주지 않는다) */
-    private void back(String text, Color color) {
-        numberField.setText("");
+    /**
+     * 시험이 끝나면 입장 화면으로 돌아온다 (점수는 수험자에게 보여 주지 않는다).
+     * 시연을 이어 가기 쉽게 다음에 쓸 수험번호를 미리 채워 둔다: 제출했으면 다음 번호, 중단했으면 같은 번호(이어서 응시).
+     */
+    private void back(String text, Color color, Student prefill) {
+        fill(prefill);
         say(text, color);
         setVisible(true);
         numberField.requestFocusInWindow();
+    }
+
+    /** 수험번호를 채우고 전체 선택해 둔다 (바로 Enter, 또는 그대로 다른 번호를 입력) */
+    private void fill(Student s) {
+        numberField.setText(s.getStudentNo());
+        numberField.selectAll();
+    }
+
+    /** 명단에서 다음 응시자 (마지막이면 처음으로) */
+    private Student next(Student s) {
+        int i = setup.roster.indexOf(s);
+        return setup.roster.get((i + 1) % setup.roster.size());
     }
 
     private void say(String text, Color color) {

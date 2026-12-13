@@ -2,9 +2,9 @@
 rem Compile and run (Windows). ASCII only so it works in any console code page.
 rem Uses java.exe from the SAME folder as javac.exe, so an older Java on PATH cannot break it.
 rem
-rem   run.bat              choose a mode on the first screen (student / admin)
-rem   run.bat student      student mode: enter exam number, take the exam (sends signals to the admin PC server)
-rem   run.bat admin        admin mode: supervisor tabs + built-in supervisor server + webcam
+rem   run.bat              demo: student screen first, a button switches to the supervisor screen (built-in server)
+rem   run.bat student      student PC: student screen only (sends signals to the supervisor PC server)
+rem   run.bat admin        supervisor PC: supervisor screen only + built-in server + webcam
 rem   run.bat linked       same as student (kept for old notes)
 rem   run.bat supervisor   supervisor server only (no window): webcam demo http://localhost:8787/  dashboard http://localhost:8787/dashboard
 rem   run.bat leak         leaked-photo tracing page http://localhost:8788/

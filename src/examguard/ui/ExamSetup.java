@@ -40,9 +40,16 @@ public final class ExamSetup {
         return new ExamSetup(roster, loaded, generator, new FileRepository(Paths.get("data")));
     }
 
-    /** 수험번호로 응시자를 찾는다 (없으면 null) */
-    Student find(String studentNo) {
-        for (Student s : roster) if (s.getStudentNo().equals(studentNo.trim())) return s;
+    /** 수험번호로 응시자를 찾는다. 시연 편의로 좌석 번호(1~40)만 넣어도 찾는다. 없으면 null */
+    Student find(String input) {
+        String t = input.trim();
+        for (Student s : roster) if (s.getStudentNo().equals(t)) return s;
+        try {
+            int seat = Integer.parseInt(t);
+            for (Student s : roster) if (s.getId() == seat) return s;
+        } catch (NumberFormatException ignored) {
+            // 숫자가 아니면 없는 번호
+        }
         return null;
     }
 

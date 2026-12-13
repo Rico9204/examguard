@@ -18,6 +18,7 @@ public abstract class Question {
     private String category = "";
     private int expectedSeconds = 60;
     private Predicate<Map<String, Integer>> constraint = v -> true;
+    private java.awt.image.BufferedImage image;
 
     protected Question(String id, String template, int points) {
         this.id = id;
@@ -35,6 +36,14 @@ public abstract class Question {
     /** 문제 은행에 넣을 때 이어서 쓸 수 있도록 자기 자신을 돌려준다. */
     public Question withCategory(String category) {
         this.category = category == null ? "" : category;
+        return this;
+    }
+
+    /** 문제 문장과 보기 사이에 그리는 그림 (도식·표·순서도 등). 없으면 null. 모든 수험자에게 같은 그림이다. */
+    public java.awt.image.BufferedImage getImage() { return image; }
+
+    public Question withImage(java.awt.image.BufferedImage image) {
+        this.image = image;
         return this;
     }
 
