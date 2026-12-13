@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * HTTP와 분리해 두어 서버 없이 SelfTest로 점검한다. 좌석 번호는 0부터(화면의 S 배열 순서).
  */
-final class LiveSeats {
+public final class LiveSeats {
     static final class Seat {
         final LiveScore score = new LiveScore();
         volatile long webcamAt, examAt;
@@ -38,13 +38,13 @@ final class LiveSeats {
     }
 
     /** 웹캠 페이지가 이 좌석을 보고 있다고 알림(1초마다). */
-    void linkWebcam(int idx, long now) {
+    public void linkWebcam(int idx, long now) {
         webcamSeat = idx;
         seat(idx).webcamAt = now;
     }
 
     /** 웹캠 창·초기화가 들어갈 점수. */
-    LiveScore webcamScore() {
+    public LiveScore webcamScore() {
         int s = webcamSeat;
         return s < 0 ? unlinked : seat(s).score;
     }
@@ -79,6 +79,21 @@ final class LiveSeats {
         int n = 0;
         for (Seat s : seats.values()) if (visible(s, now)) n++;
         return n;
+    }
+
+    /** 화면에 보일 좌석 1개의 값. seat은 0부터, ageSec은 마지막 수신 후 초. */
+    public record View(int seat, LiveScore.View score, long ageSec, boolean webcam, boolean exam, boolean submitted, int minute) {}
+
+    public java.util.List<View> views(long now) {
+        java.util.List<View> out = new java.util.ArrayList<>();
+        for (Map.Entry<Integer, Seat> e : new TreeMap<>(seats).entrySet()) {
+            Seat s = e.getValue();
+            if (!visible(s, now)) continue;
+            long last = Math.max(s.webcamAt, s.examAt);
+            out.add(new View(e.getKey(), s.score.view(12), Math.round((now - last) / 1000.0),
+                    now - s.webcamAt <= keepMs, s.examAt > 0, s.submitted, s.examMinute));
+        }
+        return out;
     }
 
     /**

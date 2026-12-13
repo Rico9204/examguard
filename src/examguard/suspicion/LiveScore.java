@@ -41,7 +41,9 @@ public final class LiveScore {
     static final int REPEAT_WINDOWS = 5;
     static final double REPEAT_STEP = 0.5, REPEAT_MAX = 2;
 
-    private record Event(String t, String label, double d) {}
+    public record Event(String t, String label, double d) {}
+    public record Part(String label, double value, double cap) {}
+    public record View(double total, String band, List<Part> parts, List<Event> events) {}
 
     private final double[] raw = new double[Signal.values().length];
     private final List<Deque<Boolean>> history = new ArrayList<>();
@@ -117,6 +119,14 @@ public final class LiveScore {
     /** 감독관 화면 범례와 같은 구간. */
     public static String band(double v) {
         return v > 6 ? "우선 확인" : v > 3 ? "확인 권장" : v > 0 ? "주의" : "정상 범위";
+    }
+
+    /** Swing 화면용 읽기 전용 스냅샷 (JSON 없이 같은 값을 준다). */
+    public synchronized View view(int maxEvents) {
+        double[] p = parts();
+        List<Part> parts = new ArrayList<>();
+        for (Signal s : Signal.values()) parts.add(new Part(s.label, p[s.ordinal()], s.cap));
+        return new View(total(), band(total()), parts, events.stream().limit(maxEvents).toList());
     }
 
     /** 시연 페이지용 전체 상태. */

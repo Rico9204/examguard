@@ -229,7 +229,7 @@ async function pushLive(){
   try { await api("/seat?n=" + n); info.textContent = `→ ${where} 전송 중`; }
   catch { info.textContent = `${where} · 연동 불가 (Java 서버 필요)`; }
 }
-setInterval(pushLive, 1000);
+if (!location.search.includes("sensor")) setInterval(pushLive, 1000); // ?sensor = Swing 화면이 좌석을 정함
 
 // ---- 실제 BLE (ble_scan.py가 보낸 주변 광고 목록을 서버가 /ble 로 준다) ----
 const bleTarget = document.getElementById("bleTarget");
