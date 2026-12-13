@@ -49,7 +49,7 @@ public class ZeroInfoSpotlightLayer extends SpotlightLayer {
 
     @Override
     protected void drawBackground(Graphics2D g, RenderContext ctx) {
-        g.drawImage(placeholder != null ? placeholder : ctx.getBlurred(), 0, 0, null);
+        if (placeholder != null) g.drawImage(placeholder, 0, 0, null);
     }
 
     /** 글자 픽셀이 있는 행을 묶어 줄로 나눈다 {위 y, 아래 y, 왼쪽 x, 오른쪽 x} */

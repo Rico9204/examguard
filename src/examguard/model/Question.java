@@ -8,7 +8,6 @@ import java.util.function.Predicate;
 /**
  * 문제 은행에 들어가는 원본 문항.
  * 템플릿 문법:
- *   [[A|B]]        학생마다 A 또는 B 중 하나가 들어가는 "선택 지점" (유출 추적용 표시)
  *   {{x:12-48}}    학생마다 다른 숫자가 들어가는 변수 (정답 계산에도 사용)
  */
 public abstract class Question {

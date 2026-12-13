@@ -78,7 +78,7 @@ public final class ScoreEngine {
 
     public Score score(int s) {
         Score r = new Score(); r.part = new double[Config.K + 2];
-        double camSum = 0, behSum = 0, total = Mathx.logit(cfg.prior);
+        double total = Mathx.logit(cfg.prior);
         double[] cp = new double[Config.K];
         for (SignalType ty : SignalType.values()) {
             int k = ty.ordinal();

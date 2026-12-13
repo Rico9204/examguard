@@ -41,20 +41,9 @@ if errorlevel 1 exit /b 1
 if exist dist\ExamGuard rmdir /s /q dist\ExamGuard
 if not exist dist mkdir dist
 xcopy /e /i /q "%WORK%\dist\ExamGuard" dist\ExamGuard >nul
-copy /y .env.example dist\ExamGuard\.env.example >nul
 rem Question files (questions\*.txt) are read from the folder next to the app.
 xcopy /e /i /q /y questions dist\ExamGuard\questions >nul
 copy /y packaging\README-run.txt dist\ExamGuard\README-run.txt >nul
-
-rem "build-exe.bat withkey" also copies .env.local (contains the API key) for a one-step demo.
-if /i "%~1"=="withkey" (
-  if exist .env.local (
-    copy /y .env.local dist\ExamGuard\.env.local >nul
-    echo [WARN] .env.local with API key copied. Do not share this folder; delete it after the demo.
-  ) else (
-    echo [WARN] withkey given but .env.local not found.
-  )
-)
 
 echo.
 echo Done: %~dp0dist\ExamGuard\ExamGuard.exe

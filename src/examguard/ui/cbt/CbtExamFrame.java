@@ -1,7 +1,6 @@
 package examguard.ui.cbt;
 
 import examguard.display.ExamPanel;
-import examguard.display.ZeroInfoSpotlightLayer;
 import examguard.display.ProtectionLayer;
 import examguard.exam.ExamSession;
 import examguard.model.QuestionVariant;
@@ -11,11 +10,9 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
-import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
-import javax.swing.KeyStroke;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -53,13 +50,6 @@ import java.util.function.IntConsumer;
 public class CbtExamFrame extends JFrame {
     public static final String EXAM_TITLE = "2026학년도 2학기 객체지향언어 프로그래밍 기말시험";
     private static final int WARNING_SECONDS = 5 * 60;
-    /**
-     * 깜빡이는 보호 방식(시간차 마스킹·움직임 노이즈)의 눈 휴식: 깜빡이는 화면을 본 시간이 REST_EVERY_MS가 될 때마다
-     * REST_SECONDS 동안 문제를 가리고, 그만큼 시험 시간을 늘린다. 화면에 읽을 것이 없으므로 방어 구멍은 없다.
-     * ponytail: 10분/25초는 가정값. 피로 실험 결과로 다시 정할 값.
-     */
-    private static final long REST_EVERY_MS = 10 * 60_000L;
-    private static final int REST_SECONDS = 25;
 
     private final ExamSession session;
     private final ProtectionLayer layer;
@@ -87,11 +77,6 @@ public class CbtExamFrame extends JFrame {
     private int current;
     private boolean warned;
     private boolean finished;
-    private final JLabel restLabel = CbtStyle.label(" ", Font.BOLD, 20, CbtStyle.NAVY);
-    private long lastTickMs;
-    private long flickerMs;      // 깜빡이는 화면을 본 누적 시간
-    private long restUntilMs;    // 0이 아니면 눈 휴식 중
-    private boolean flickerOff;  // 깜빡임 끄기(F2) 사용
 
     public CbtExamFrame(ExamSession session, ProtectionLayer layer, int radius,
                         IntConsumer onQuestionChanged, Consumer<ExamSession> onSubmit, Runnable onAbort,
@@ -116,7 +101,6 @@ public class CbtExamFrame extends JFrame {
         root.add(buildNoticePage(), "notice");
         root.add(buildExamPage(), "exam");
         root.add(buildDonePage(), "done");
-        root.add(buildRestPage(), "rest");
         setContentPane(root);
         cards.show(root, "info");
 
@@ -304,11 +288,7 @@ public class CbtExamFrame extends JFrame {
         return header;
     }
 
-    /**
-     * 1줄: 글자 크기 · 보호 방식 · 깜빡임 끄기 · 남은 문제 수.
-     * 2줄(실험 설정이 있는 보호 방식만): 서브프레임 · 노이즈 크기 · 글자 부근 차분. [실험 설정] 버튼으로 접고 편다.
-     * 두 줄 모두 폭이 모자라면 다음 줄로 넘어간다 (WrapLayout).
-     */
+    /** 글자 크기 · 보호 방식 · 남은 문제 수. 폭이 모자라면 다음 줄로 넘어간다 (WrapLayout). */
     private JComponent toolbar() {
         JPanel bar = new JPanel(new BorderLayout(10, 0));
         bar.setBackground(CbtStyle.PANEL);
@@ -318,11 +298,6 @@ public class CbtExamFrame extends JFrame {
         JPanel left = new JPanel();
         WrapLayout.install(left, FlowLayout.LEFT, 6, 2);
         left.setOpaque(false);
-        JPanel settings = new JPanel(); // 2줄: 실험 설정 (해당 보호 방식일 때만 채워짐)
-        WrapLayout.install(settings, FlowLayout.LEFT, 18, 2);
-        settings.setBackground(CbtStyle.BACKGROUND);
-        settings.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, CbtStyle.LINE), BorderFactory.createEmptyBorder(2, 8, 2, 14)));
         left.add(CbtStyle.label("글자 크기", Font.BOLD, 14, CbtStyle.INK));
         ButtonGroup group = new ButtonGroup();
         String[] names = {"100%", "130%", "160%"};
@@ -338,27 +313,6 @@ public class CbtExamFrame extends JFrame {
         }
         left.add(Box.createHorizontalStrut(18));
         left.add(CbtStyle.label("보호 방식: " + layer.getName(), Font.PLAIN, 13, CbtStyle.MUTED));
-        if (layer.isAnimated()) { // 깜빡이는 화면의 탈출구 (광과민성·피로)
-            JButton off = CbtStyle.button("깜빡임 끄기 (F2)", Color.WHITE, CbtStyle.INK);
-            off.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-            off.addActionListener(e -> turnOffFlicker());
-            left.add(off);
-            getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("F2"), "flickerOff");
-            getRootPane().getActionMap().put("flickerOff", new AbstractAction() {
-                @Override public void actionPerformed(java.awt.event.ActionEvent e) { turnOffFlicker(); }
-            });
-        }
-        if (settings.getComponentCount() > 0) { // 실험 설정 접기·펴기
-            JToggleButton toggle = new JToggleButton("실험 설정 ▲", true);
-            toggle.setFont(CbtStyle.font(Font.PLAIN, 13));
-            toggle.setFocusable(false); // 문제 화면의 방향키 입력을 가로채지 않게
-            toggle.addActionListener(e -> {
-                settings.setVisible(toggle.isSelected());
-                toggle.setText(toggle.isSelected() ? "실험 설정 ▲" : "실험 설정 ▼");
-                settings.getParent().revalidate();
-            });
-            left.add(toggle);
-        }
         bar.add(left, BorderLayout.CENTER);
 
         // 오른쪽: 5분 전 경고 · 푼/안 푼 문제 수 (왼쪽이 길어져도 밀려나지 않게 고정)
@@ -367,12 +321,7 @@ public class CbtExamFrame extends JFrame {
         right.add(warningLabel);
         right.add(countLabel);
         bar.add(right, BorderLayout.EAST);
-
-        JPanel rows = new JPanel();
-        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        rows.add(bar);
-        if (settings.getComponentCount() > 0) rows.add(settings);
-        return rows;
+        return bar;
     }
 
     private JComponent omrPanel() {
@@ -457,31 +406,6 @@ public class CbtExamFrame extends JFrame {
         return page("답안 제출 완료", card);
     }
 
-    // ───────────────────────── 눈 휴식
-
-    private JComponent buildRestPage() {
-        JPanel card = card(520);
-        card.add(CbtStyle.label("눈 휴식 시간입니다", Font.BOLD, 24, CbtStyle.NAVY), gbc(0));
-        card.add(restLabel, gbc(1));
-        card.add(CbtStyle.label("화면에서 눈을 떼고 먼 곳을 보세요. 쉬는 시간만큼 시험 시간이 늘어납니다.",
-                Font.PLAIN, 15, CbtStyle.MUTED), gbc(2));
-        return page("눈 휴식", card);
-    }
-
-    /**
-     * 깜빡임 끄기(F2): 정보 없는 원(정지 화면)으로 바꾼다. 원 밖에는 여전히 글자 정보가 없어 사진 한 장엔 원 하나 분량만 담긴다.
-     * 끈 뒤에는 영상 촬영에 대한 방어가 약해지므로 시각을 감독관 확인 권장 목록에 남긴다 (수험자에게도 알린다).
-     */
-    private void turnOffFlicker() {
-        if (flickerOff || !examPanel.getLayer().isAnimated()) return;
-        flickerOff = true;
-        ZeroInfoSpotlightLayer calm = new ZeroInfoSpotlightLayer();
-        examPanel.setLayer(calm);
-        String at = java.time.LocalTime.now().withNano(0).toString();
-        session.addSupervisorNote(at + " 깜빡임 끄기(F2) 사용, 이후 정지 화면으로 응시");
-        warningLabel.setText("깜빡임을 껐습니다. 이 기록은 감독관에게 전달됩니다.");
-    }
-
     // ───────────────────────── 동작
 
     private void startExam() {
@@ -541,27 +465,6 @@ public class CbtExamFrame extends JFrame {
     }
 
     private void tick() {
-        long now = System.currentTimeMillis();
-        long dt = lastTickMs == 0 ? 0 : now - lastTickMs;
-        lastTickMs = now;
-        if (restUntilMs > 0) {
-            if (now >= restUntilMs) {
-                restUntilMs = 0;
-                cards.show(root, "exam");
-                examPanel.requestFocusInWindow();
-            } else {
-                restLabel.setText((restUntilMs - now + 999) / 1000 + "초 후 다시 시작합니다");
-            }
-        } else if (session.isStarted() && !finished && examPanel.getLayer().isAnimated()) {
-            flickerMs += dt;
-            if (flickerMs >= REST_EVERY_MS) {
-                flickerMs = 0;
-                restUntilMs = now + REST_SECONDS * 1000L;
-                session.extend(REST_SECONDS);
-                restLabel.setText(REST_SECONDS + "초 후 다시 시작합니다");
-                cards.show(root, "rest");
-            }
-        }
         int left = session.getRemainingSeconds();
         timeLabel.setText(String.format("%02d:%02d", left / 60, left % 60));
         if (!warned && left <= WARNING_SECONDS) {

@@ -118,7 +118,7 @@ public class SelfTest {
                 panel.setLayer(layers[i]);
                 panel.showQuestion(v, 2);
                 panel.setRadius(90);
-                ImageIO.write(panel.snapshot(new Point(260, 110), 0), "png",
+                ImageIO.write(panel.snapshot(new Point(260, 110)), "png",
                         new File(dir, names[i] + ".png"));
                 panel.clear();
             }
@@ -134,7 +134,7 @@ public class SelfTest {
      */
     static void outsideInfoCheck(QuestionVariant v) {
         ExamPanel ref = panelFor(new PlainLayer(), v);
-        java.awt.image.BufferedImage plain = ref.snapshot(null, 0);
+        java.awt.image.BufferedImage plain = ref.snapshot(null);
         int w = plain.getWidth(), h = plain.getHeight();
         Point at = new Point(w / 2, h - 20); // 원을 맨 아래에 두어 위쪽 글줄이 모두 원 밖
         boolean[] mask = new boolean[w * h];
@@ -148,11 +148,11 @@ public class SelfTest {
         String[] names = {"흐린 원", "정보 없는 원"};
         for (int i = 0; i < layers.length; i++) {
             ExamPanel p = panelFor(layers[i], v);
-            double[] g = gray(p.snapshot(at, 0));
+            double[] g = gray(p.snapshot(at));
             double raw = corr(g, p0, mask), det = corr(detail(g, w, h), d0, mask);
             System.out.printf("%-8s 원 밖 글자 정보: 밝기 %.2f · 세부 %.2f%n", names[i], raw, det);
             if (i == 0) {
-                int r = Math.max(8, 20 / 2); // ExamPanel 기본: 글자 크기 20 → 흐림 반경 10
+                int r = SpotlightLayer.BLUR_RADIUS; // 흐린 원의 흐림 반경
                 double[] restored = richardsonLucy(g, w, h, r, 10);
                 System.out.printf("%-8s 원 밖 글자 정보: 밝기 %.2f · 세부 %.2f  ← 흐림 커널을 알고 디블러(10회)로 되돌린 공격%n",
                         "  └ 디블러", corr(restored, p0, mask), corr(detail(restored, w, h), d0, mask));
@@ -243,9 +243,12 @@ public class SelfTest {
      * 서버가 꺼져 있을 때도 예외 없이 넘어가는지(시험이 멈추지 않는지) 본다.
      */
     static void bridgeCheck() throws Exception {
-        String json = ExamSignal.window(7, 3, List.of("깜빡임 끄기 \"F2\" 사용")).toJson();
-        System.out.println("응시 중 신호 (점수 없음, 좌석 유지·참고 사항): " + json);
-        NullSink.INSTANCE.emit(ExamSignal.window(7, 3, List.of())); // 아무 일도 없어야 정상
+        // 제출 신호 형식 (참고 사항 문자열의 따옴표가 JSON에서 올바르게 이스케이프되는지 포함)
+        ExamSignal sample = new ExamSignal(7, 3, java.util.Map.of(ExamSignal.COPY, 1.0), List.of("편의 제공 \"방향키\" 응시"), true);
+        String json = sample.toJson();
+        System.out.println("제출 신호 (베끼기 정황·참고 사항): " + json);
+        System.out.println("응시 중 신호 (점수 없음, 좌석 유지): " + ExamSignal.window(7, 3).toJson());
+        NullSink.INSTANCE.emit(ExamSignal.window(7, 3)); // 아무 일도 없어야 정상
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         BlockingQueue<String> got = new LinkedBlockingQueue<>();
@@ -259,7 +262,7 @@ public class SelfTest {
         int port = server.getAddress().getPort();
         try {
             new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal")
-                    .emit(ExamSignal.window(7, 3, List.of("깜빡임 끄기 \"F2\" 사용")));
+                    .emit(sample);
             String received = got.poll(5, TimeUnit.SECONDS);
             System.out.println("임시 서버 수신: " + (received == null ? "실패 (5초 안에 도착하지 않음)" : received));
             System.out.println("보낸 내용과 같음: " + (received != null && received.endsWith(json)));
@@ -269,7 +272,7 @@ public class SelfTest {
         }
 
         long t0 = System.nanoTime(); // 서버가 꺼진 주소로 보내도 즉시 반환되어야 한다 (비동기)
-        new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal").emit(ExamSignal.window(7, 4, List.of()));
+        new HttpSuspicionSink("http://127.0.0.1:" + port + "/exam-signal").emit(ExamSignal.window(7, 4));
         System.out.printf("서버 꺼짐: emit 반환까지 %.1fms (시험 화면을 막지 않음)%n", (System.nanoTime() - t0) / 1e6);
         Thread.sleep(500); // 실패 로그 한 줄이 찍히는지 확인용
     }

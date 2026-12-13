@@ -119,15 +119,13 @@ public class ExamGenerator {
         }
     }
 
-    /** 문제 은행 점검: 빈 템플릿이나 치환되지 않고 남은 [[...]] 표시를 경고한다. */
+    /** 문제 은행 점검: 빈 템플릿, 영역별 문항 수·배점 문제를 경고한다. */
     public List<String> validate() {
         List<String> warnings = new ArrayList<>();
         for (Question q : bank.getQuestions()) {
             String t = q.getTemplate();
             if (t == null || t.trim().isEmpty()) {
                 warnings.add(q.getId() + ": 빈 문제 템플릿");
-            } else if (t.contains("[[")) {
-                warnings.add(q.getId() + ": 처리되지 않은 [[...]] 표시가 남아 있습니다");
             }
         }
         // 영역별 균등 추출: 문항이 모자란 영역, 영역 안 배점이 달라 학생 간 총점이 흔들릴 수 있는 경우
@@ -150,5 +148,4 @@ public class ExamGenerator {
     }
 
     public QuestionBank getBank() { return bank; }
-    public List<FingerprintLayer> getLayers() { return layers; }
 }

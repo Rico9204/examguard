@@ -35,9 +35,9 @@ public final class ExamSignal {
         this.finalWindow = finalWindow;
     }
 
-    /** 응시 중 주기 신호: 점수 없이 좌석 유지 + 응시 중 사건 기록 */
-    public static ExamSignal window(int seat, int minute, List<String> notes) {
-        return new ExamSignal(seat, minute, new LinkedHashMap<>(), notes, false);
+    /** 응시 중 주기 신호: 점수 없이 좌석 유지 (경과 분) */
+    public static ExamSignal window(int seat, int minute) {
+        return new ExamSignal(seat, minute, new LinkedHashMap<>(), List.of(), false);
     }
 
     /** 제출 때 마지막 신호: 베끼기 정황 + 감독 확인 권장 항목 */
@@ -48,9 +48,6 @@ public final class ExamSignal {
     }
 
     public int getSeat() { return seat; }
-    public int getMinute() { return minute; }
-    public Map<String, Double> getSignals() { return signals; }
-    public List<String> getFlags() { return flags; }
     public boolean isFinal() { return finalWindow; }
 
     /** {"seat":7,"t":42,"signals":{"COPY":1.000},"flags":["..."],"final":true} */

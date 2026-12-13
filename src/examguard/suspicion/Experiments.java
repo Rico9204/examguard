@@ -59,7 +59,6 @@ public final class Experiments {
         double rec89 = rows.stream().mapToInt(Row::hit89).average().orElse(0) / nC;
         double fp = rows.stream().mapToInt(Row::fpAbove0).average().orElse(0);
         double tp = rows.stream().mapToInt(Row::tpAbove0).average().orElse(0) / nC;
-        double[] rr = rows.stream().mapToDouble(Row::hit89).sorted().toArray();
         return String.format(Locale.US, "%.3f,%.3f,%.3f,%.3f,%.2f,%.3f", auc44, auc89, rec44, rec89, fp, tp);
     }
     static final String HDR = "AUC(45분),AUC(90분),상위10명 재현율(45분),상위10명 재현율(90분),LLR>0 정상인원,LLR>0 부정행위자비율";
@@ -126,7 +125,6 @@ public final class Experiments {
     /** BLE 좌석 위치 추정: 사후확률의 정확도. */
     static void e4Ble() throws IOException {
         System.out.println("E4 BLE localization");
-        BleLocalizer nom = Simulation.nominalLoc();
         try (PrintWriter w = new PrintWriter(dir + "/e4_ble_localization.csv", "UTF-8")) {
             w.println("실제 n,실제 σ(dB),좌석 간격(m),1위 좌석 적중률,진짜 좌석 사후확률 평균,사후확률 상위 3좌석 포함률,MAP 오차 중앙값(m),탐지된 비율");
             for (double sp : new double[]{1.0, 1.2, 1.5}) for (double[] env : new double[][]{{2.0, 4}, {2.5, 6}, {3.2, 8}}) {
