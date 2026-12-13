@@ -11,7 +11,6 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GraphicsEnvironment;
 import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.PointerInfo;
@@ -26,22 +25,16 @@ import java.awt.image.BufferedImage;
 /** 시험 문제를 보호 레이어를 통해 그리고, 마우스·방향키 위치에 맞춰 보이는 곳을 옮긴다. */
 public class ExamPanel extends JPanel {
     public static final int CONTENT_WIDTH = 760;
+    /** 문제 글자 크기 (100%일 때) */
+    private static final int FONT_SIZE = 20;
     private static final int KEY_STEP = 16;
 
-    /**
-     * 애니메이션 렌더 스레드 (null = 멈춤).
-     * 예전 javax.swing.Timer(16)은 Windows 기본 타이머 단위(15.6ms) 때문에 실제로 약 30ms(33Hz)마다 돌아,
-     * 시간차 마스킹의 깜빡임이 설계의 절반 속도(2장 약 17Hz, 3장 약 11Hz)로 느려져 있었다 (2026-11-23 실측).
-     */
-    private volatile Thread renderThread;
-    private ProtectionLayer layer = new SpotlightLayer();
+    private ProtectionLayer layer = new ZeroInfoSpotlightLayer();
     private QuestionVariant current;
     private int questionIndex;
     private BufferedImage sharp;
-    private BufferedImage blurred;
     private Point focus;
     private int radius = 90;
-    private long frame;
     private int contentWidth = CONTENT_WIDTH;
     private double fontScale = 1.0;
     private boolean keyboardEnabled;
@@ -82,10 +75,6 @@ public class ExamPanel extends JPanel {
         this.keyboardEnabled = enabled;
     }
 
-    public boolean isKeyboardEnabled() {
-        return keyboardEnabled;
-    }
-
     /**
      * 유출 추적용 워터마크 줄을 정한다 (예: "수험번호 20260001", "examguard 모의 CBT").
      * 마지막에 AI 안내 줄이 자동으로 붙는다. 인자가 없거나 모두 비면 끈다.
@@ -121,94 +110,12 @@ public class ExamPanel extends JPanel {
 
     private void moveFocus(Point p) {
         focus = p;
-        if (renderThread == null) repaint();
-    }
-
-    private void startAnimation() {
-        if (renderThread != null) return;
-        Thread t = new Thread(this::renderLoop, "exam-render");
-        t.setDaemon(true);
-        renderThread = t;
-        t.start();
-    }
-
-    private void stopAnimation() {
-        Thread t = renderThread;
-        renderThread = null;
-        if (t != null) t.interrupt();
-    }
-
-    /**
-     * 화면 주사율에 맞춰 한 번에 한 장씩 그린다.
-     * - 시각: nanoTime 마감 시각까지 Thread.sleep(1)로 기다린 뒤 마지막 3ms는 바쁜 대기 (sleep만으로는 1ms 이상 밀림)
-     * - 프레임 번호: "실제로 그린 횟수"로 1씩 올린다. 시각으로 번호를 매기면 밀렸을 때 번호가 건너뛰어
-     *   서브프레임 쌍(R, 2T−R)의 한쪽이 화면에 안 나오고 노이즈가 지워지지 않는다.
-     * - 밀렸으면(EDT가 바빴으면) 따라잡으려 몰아 그리지 않고 마감 시각을 새로 잡는다 (몰아 그리면 한 리프레시에 두 장).
-     * ponytail: vsync를 보장하지 않는다 (Swing 창 모드의 한계). 모니터 실제 주사율(59.94Hz 등)과의 작은 차이로
-     * 수 초~수십 초마다 짧은 위상 미끄러짐이 남는다. 완전히 맞추려면 전체화면 BufferStrategy 페이지 플립.
-     */
-    private void renderLoop() {
-        long period = framePeriodNanos();
-        long deadline = System.nanoTime();
-        Runnable paintOne = () -> {
-            frame++;
-            paintImmediately(0, 0, getWidth(), getHeight());
-        };
-        try {
-            while (renderThread == Thread.currentThread()) {
-                deadline += period;
-                while (System.nanoTime() < deadline - 3_000_000) Thread.sleep(1);
-                while (System.nanoTime() < deadline) Thread.onSpinWait();
-                SwingUtilities.invokeAndWait(paintOne);
-                if (System.nanoTime() > deadline + period / 2) deadline = System.nanoTime();
-            }
-        } catch (InterruptedException e) {
-            // stopAnimation()
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            throw new IllegalStateException(e.getCause());
-        }
-    }
-
-    /**
-     * 한 프레임 길이 = 모니터 주사율 (모르면 60Hz).
-     * ponytail: 120/144Hz 모니터면 서브프레임 주파수도 같이 올라가 깜빡임은 줄지만 30fps 영상 방어도 약해진다 (README 참고).
-     */
-    private static long framePeriodNanos() {
-        int hz = 60;
-        try {
-            if (!GraphicsEnvironment.isHeadless()) {
-                int r = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
-                        .getDisplayMode().getRefreshRate();
-                if (r > 0) hz = r;
-            }
-        } catch (RuntimeException e) {
-            // 주사율을 모르면 60Hz로 둔다
-        }
-        return 1_000_000_000L / hz;
+        repaint();
     }
 
     public void setLayer(ProtectionLayer layer) {
         this.layer = layer;
         rebuild();
-    }
-
-    /** 스포트라이트 위치 (문제 밖이면 null) — 카메라 시뮬레이션이 같은 화면을 다시 그릴 때 쓴다 */
-    public Point getFocus() {
-        return focus == null ? null : new Point(focus);
-    }
-
-    /** 현재 애니메이션 프레임 번호 */
-    public long getFrame() {
-        return frame;
-    }
-
-    /** 지금 보이는 문제 (없으면 null) */
-    public QuestionVariant getCurrent() {
-        return current;
-    }
-
-    public ProtectionLayer getLayer() {
-        return layer;
     }
 
     public void setRadius(int radius) {
@@ -241,25 +148,17 @@ public class ExamPanel extends JPanel {
     public void clear() {
         current = null;
         sharp = null;
-        blurred = null;
         focus = null;
-        stopAnimation();
         repaint();
     }
 
     private void rebuild() {
-        if (current == null) {
-            stopAnimation();
-            return;
-        }
-        boolean large = layer.prefersLargeText();
-        int fontSize = (int) Math.round((large ? 32 : 20) * fontScale);
-        sharp = QuestionRenderer.render(current, questionIndex + 1, contentWidth, fontSize, large);
-        blurred = QuestionRenderer.blur(sharp, Math.max(8, fontSize / 2));
+        if (current == null) return;
+        int fontSize = (int) Math.round(FONT_SIZE * fontScale);
+        sharp = QuestionRenderer.render(current, questionIndex + 1, contentWidth, fontSize);
         layer.prepare(sharp);
         setPreferredSize(new Dimension(sharp.getWidth(), sharp.getHeight()));
         revalidate();
-        if (layer.isAnimated()) startAnimation(); else stopAnimation();
         repaint();
     }
 
@@ -268,23 +167,24 @@ public class ExamPanel extends JPanel {
         super.paintComponent(g);
         if (sharp == null) return;
         Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        RenderContext ctx = new RenderContext(sharp, blurred, focus, radius, frame);
-        layer.paint(g2, ctx);
-        if (watermark != null) watermark.paint(g2, getWidth(), getHeight(), layer.revealedRegion(ctx));
+        draw(g2, focus, getWidth(), getHeight());
         g2.dispose();
     }
 
-    /** 화면에 띄우지 않고 특정 위치·프레임의 모습을 이미지로 얻는다 (보고서용 캡처, 자체 테스트용) */
-    public BufferedImage snapshot(Point at, long atFrame) {
+    /** 화면에 띄우지 않고 특정 위치의 모습을 이미지로 얻는다 (보고서용 캡처, 자체 테스트용) */
+    public BufferedImage snapshot(Point at) {
         if (sharp == null) return null;
         BufferedImage img = new BufferedImage(sharp.getWidth(), sharp.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D g2 = img.createGraphics();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        RenderContext ctx = new RenderContext(sharp, blurred, at, radius, atFrame);
-        layer.paint(g2, ctx);
-        if (watermark != null) watermark.paint(g2, img.getWidth(), img.getHeight(), layer.revealedRegion(ctx));
+        draw(g2, at, img.getWidth(), img.getHeight());
         g2.dispose();
         return img;
+    }
+
+    private void draw(Graphics2D g2, Point at, int w, int h) {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        RenderContext ctx = new RenderContext(sharp, at, radius);
+        layer.paint(g2, ctx);
+        if (watermark != null) watermark.paint(g2, w, h, layer.revealedRegion(ctx));
     }
 }

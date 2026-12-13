@@ -13,12 +13,6 @@ public interface ProtectionLayer {
 
     void paint(Graphics2D g, RenderContext ctx);
 
-    /** true면 ExamPanel이 매 프레임 다시 그린다 */
-    default boolean isAnimated() { return false; }
-
-    /** true면 문제를 크고 굵은 글씨로 렌더링한다 */
-    default boolean prefersLargeText() { return false; }
-
     /** 새 문제 이미지가 준비될 때 한 번 호출된다 (미리 계산할 것이 있으면 여기서) */
     default void prepare(BufferedImage sharp) {}
 

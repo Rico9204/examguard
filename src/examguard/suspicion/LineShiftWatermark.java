@@ -187,24 +187,6 @@ public final class LineShiftWatermark {
         return c;
     }
 
-    static double centroid(BufferedImage im, int y0, int y1, int x0) {
-        double s = 0, sy = 0;
-        for (int y = Math.max(0, y0); y <= Math.min(im.getHeight() - 1, y1); y++) {
-            double r = 0; for (int x = 0; x < im.getWidth(); x++) r += 255 - im.getRaster().getSample(x, y, 0);
-            s += r; sy += r * y;
-        }
-        return sy / s;
-    }
-
-    static double centroidProf(double[] p, double lo, double hi) {
-        double s = 0, sy = 0;
-        for (int y = (int) Math.floor(lo); y <= (int) Math.ceil(hi); y++) {
-            if (y < 0 || y >= p.length) continue;
-            double w = p[y]; s += w; sy += w * y;
-        }
-        return s > 0 ? sy / s : Double.NaN;
-    }
-
     /** 정합 필터: 명단 전원의 코드와 대조. 사진 정렬 적합(절편·기울기)이 코드 평균/추세를 흡수하므로 후보 코드도 같은 부분공간을 제거한다. */
     public static Decoded match(double[] shifts, int j0, int j1, int item, int roster, double shiftPx) {
         int m = j1 - j0; double[] u = new double[m]; double e2 = 0;

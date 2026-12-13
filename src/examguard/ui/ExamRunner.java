@@ -113,9 +113,8 @@ final class ExamRunner {
         int score = paper.grade(session.getAnswers());
         List<String> foreign = AnswerCheck.findForeignAnswers(paper, session.getAnswers(), allPapers);
         long[] times = session.getTimeSpentMs();
-        List<String> flags = new ArrayList<>(ReviewAdvisor.advise(paper, session.getAnswers(), times,
-                foreign, session.isKeyboardMode()));
-        flags.addAll(session.getSupervisorNotes()); // 깜빡임 끄기 사용 시각 등
+        List<String> flags = ReviewAdvisor.advise(paper, session.getAnswers(), times,
+                foreign, session.isKeyboardMode());
         SessionResult result = new SessionResult(paper, session.getAnswers(), score, foreign,
                 flags, times, session.isKeyboardMode(), session.getStartedAt(), System.currentTimeMillis());
         autoSave.delete(paper.getStudent().getStudentNo());
@@ -148,14 +147,14 @@ final class ExamRunner {
         }
     }
 
-    /** 시험 시작 직후와 매 분: 좌석 유지와 응시 중 사건 기록을 감독 서버로 보낸다 (판정 아님, 신호만) */
+    /** 시험 시작 직후와 매 분: 좌석 유지 신호를 감독 서버로 보낸다 (판정 아님, 신호만) */
     private void emitWindow() {
         ExamSession session = current;
         if (session == null || !session.isStarted()) return; // 안내 화면 단계는 건너뜀
         int minute = elapsedMinute(session);
         if (minute == lastSignalMinute) return;
         lastSignalMinute = minute;
-        sink.emit(ExamSignal.window(seatOf(session), minute, session.getSupervisorNotes()));
+        sink.emit(ExamSignal.window(seatOf(session), minute));
     }
 
     private void stopSignals() {

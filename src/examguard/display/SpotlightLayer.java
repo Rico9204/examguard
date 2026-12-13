@@ -7,13 +7,24 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
+import java.awt.image.BufferedImage;
 
 /**
- * 부분 표시: 문제 전체를 흐리게 두고, 마우스 주변 원 안만 보여준다.
+ * 부분 표시 (흐린 원): 문제 전체를 흐리게 두고, 마우스 주변 원 안만 보여준다.
+ * 앱에서는 쓰지 않고, 자체 점검 5번에서 정보 없는 원({@link ZeroInfoSpotlightLayer})과 비교하는 기준으로만 쓴다.
  * 사진 한 장으로는 문제 전체를 찍을 수 없다.
  */
 public class SpotlightLayer implements ProtectionLayer {
     private static final Color RING = new Color(40, 90, 200, 90);
+    /** 흐림 반경 (글자 크기 20 기준) */
+    public static final int BLUR_RADIUS = 10;
+    private BufferedImage blurred;
+
+    /** 흐린 사본을 한 번 만들어 둔다 (정보 없는 원은 이 단계를 바꿔 흐림을 만들지 않는다) */
+    @Override
+    public void prepare(BufferedImage sharp) {
+        blurred = QuestionRenderer.blur(sharp, BLUR_RADIUS);
+    }
 
     @Override
     public String getName() {
@@ -43,7 +54,7 @@ public class SpotlightLayer implements ProtectionLayer {
 
     /** 드러나지 않은 부분을 어떻게 보여줄지. 기본은 흐린 문제 */
     protected void drawBackground(Graphics2D g, RenderContext ctx) {
-        g.drawImage(ctx.getBlurred(), 0, 0, null);
+        if (blurred != null) g.drawImage(blurred, 0, 0, null);
     }
 
     /** 워터마크 제외용: 지금 드러난 영역 (초점이 없으면 null) */

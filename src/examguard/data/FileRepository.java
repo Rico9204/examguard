@@ -27,8 +27,6 @@ public class FileRepository implements Repository {
         this.dir = dir;
     }
 
-    public Path getDirectory() { return dir; }
-
     @Override
     public Path save(SessionResult r) throws IOException {
         Files.createDirectories(dir);

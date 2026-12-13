@@ -21,8 +21,8 @@ public final class QuestionRenderer {
 
     private QuestionRenderer() {}
 
-    public static BufferedImage render(QuestionVariant v, int number, int width, int fontSize, boolean bold) {
-        Font body = new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, fontSize);
+    public static BufferedImage render(QuestionVariant v, int number, int width, int fontSize) {
+        Font body = new Font(Font.SANS_SERIF, Font.PLAIN, fontSize);
         Font head = new Font(Font.SANS_SERIF, Font.BOLD, Math.round(fontSize * 0.8f));
 
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
