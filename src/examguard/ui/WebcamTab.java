@@ -45,18 +45,18 @@ final class WebcamTab extends JPanel {
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
         side.setOpaque(false);
         side.add(left(CbtStyle.label("웹캠 시연", Font.BOLD, 20, CbtStyle.NAVY)));
-        side.add(left(CbtStyle.label("<html>이 좌석의 웹캠 신호 점수를 봅니다. 점수는 확인 순위용 가정값이며 판정이 아닙니다.</html>", Font.PLAIN, 12, CbtStyle.MUTED)));
+        side.add(left(CbtStyle.label("<html>고른 좌석의 웹캠 신호와 점수를 보여 줍니다.</html>", Font.PLAIN, 12, CbtStyle.MUTED)));
         side.add(Box.createVerticalStrut(12));
 
         JPanel seatRow = new JPanel(new BorderLayout(8, 0));
         seatRow.setOpaque(false);
-        seatRow.add(CbtStyle.label("감독관 화면 좌석 번호", Font.PLAIN, 13, CbtStyle.INK), BorderLayout.WEST);
+        seatRow.add(CbtStyle.label("좌석 번호", Font.PLAIN, 13, CbtStyle.INK), BorderLayout.WEST);
         seatRow.add(seat, BorderLayout.CENTER);
         side.add(left(seatRow));
         side.add(left(info));
         side.add(Box.createVerticalStrut(12));
 
-        side.add(left(CbtStyle.label("카메라 없이 점수식만 확인 (이번 창에 x=1로 기록)", Font.BOLD, 12, CbtStyle.INK)));
+        side.add(left(CbtStyle.label("카메라 없이 신호 넣어 보기", Font.BOLD, 12, CbtStyle.INK)));
         JPanel grid = new JPanel(new GridLayout(0, 2, 6, 6));
         grid.setOpaque(false);
         for (LiveScore.Signal s : new LiveScore.Signal[]{LiveScore.Signal.GAZE, LiveScore.Signal.TOUCH, LiveScore.Signal.SEAT, LiveScore.Signal.MULTI, LiveScore.Signal.BLE}) {
@@ -80,7 +80,7 @@ final class WebcamTab extends JPanel {
         cam.setFont(CbtStyle.font(Font.BOLD, 12));
         cam.addActionListener(e -> openCamera());
         side.add(left(cam));
-        side.add(left(CbtStyle.label("<html>영상은 브라우저 안에서만 처리되고 서버로 보내지 않습니다. 인식 결과(신호)만 이 좌석 점수에 반영됩니다. 최초 1회 모델 내려받기에 인터넷이 필요합니다.</html>",
+        side.add(left(CbtStyle.label("<html>영상은 브라우저 안에서만 처리하고 밖으로 보내지 않습니다. 인식 결과만 이 좌석 점수에 반영됩니다. 처음 한 번은 인식 모델을 내려받아야 해서 인터넷이 필요합니다.</html>",
                 Font.PLAIN, 12, CbtStyle.MUTED)));
         side.add(Box.createVerticalStrut(8));
         side.add(left(status));
@@ -125,15 +125,15 @@ final class WebcamTab extends JPanel {
         try {
             Desktop.getDesktop().browse(URI.create("http://localhost:8787/?sensor"));
         } catch (Exception e) {
-            status.setText("브라우저를 열지 못했습니다. 직접 http://localhost:8787/?sensor 를 여세요.");
+            status.setText("브라우저를 열지 못했습니다. 주소창에 http://localhost:8787/?sensor 를 직접 입력하세요.");
         }
     }
 
     private void refresh() {
         if (isShowing()) link(); // 이 탭을 보는 동안만 좌석을 웹캠에 연결해 둔다
         int n = (Integer) seat.getValue();
-        info.setText("S-" + (999 + n) + " (" + ((n - 1) / 20 + 1) + "행 " + ((n - 1) % 20 + 1) + "열) 로 연결됨");
-        status.setText(serverUp ? " " : "점수 서버가 꺼져 있습니다 (포트 8787이 이미 쓰이는 중일 수 있음). 카메라 감지 페이지와 응시 앱 연동은 쓸 수 없습니다.");
+        info.setText(n + "번 좌석 (" + ((n - 1) / LiveSeats.ROOM_COLS + 1) + "행 " + ((n - 1) % LiveSeats.ROOM_COLS + 1) + "열)에 연결됨");
+        status.setText(serverUp ? " " : "점수 서버를 켜지 못했습니다. 다른 프로그램이 8787 포트를 쓰고 있을 수 있습니다. 카메라 감지 페이지와 응시 앱 연동을 쓸 수 없습니다.");
         score.show(DemoServer.seats().webcamScore().view(12), n + "번 좌석 웹캠 점수");
     }
 }

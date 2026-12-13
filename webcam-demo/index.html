@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ExamGuard 웹캠 실시간 시연</title>
+<title>웹캠 실시간 감지</title>
 <style>
   :root{
     --bg:#0f172a; --panel:#1e293b; --panel2:#111827; --text:#e2e8f0; --muted:#94a3b8;
@@ -53,11 +53,11 @@
 </head>
 <body>
 <header>
-  <h1>ExamGuard — 웹캠 실시간 시연 (프로토타입)</h1>
+  <h1>웹캠 실시간 감지</h1>
   <div class="banner">
-    ⚠️ handoff.md 1번 항목 구현: 고개 이탈 / 손-얼굴 접촉 / 자리 이탈(얼굴·어깨 모두 안 보임) / 얼굴 2개 이상 감지 + 모의 BLE 버튼.
-    점수는 Java 서버가 ScoreEngine의 우도비 식으로 계산하며, 시연용으로 감점 바닥(0)·반복 가중치·상향된 상한을 적용했습니다. 모든 신호 확률(p1,p0)·상한값은 가정값이며 실측 전입니다 — 자동 판정이 아니라 감독관 확인용 순위입니다.
-    카메라 영상은 서버로 전송되지 않고 이 브라우저 안에서만 처리됩니다.
+    고개 이탈, 손-얼굴 접촉, 자리 이탈, 얼굴 2개 이상을 감지해 좌석 점수에 반영합니다.
+    점수는 감독관이 먼저 확인할 좌석을 고르는 데 쓰며, 부정행위를 자동으로 판정하지 않습니다.
+    카메라 영상은 이 브라우저 안에서만 처리하고 밖으로 보내지 않습니다.
   </div>
 </header>
 
@@ -77,22 +77,22 @@
       <button id="btnStart" class="primary">카메라 시작</button>
       <button id="btnStop" disabled>정지</button>
       <select id="windowSel">
-        <option value="60000" selected>창 길이: 1분(설계값)</option>
-        <option value="15000">창 길이: 15초(데모)</option>
-        <option value="5000">창 길이: 5초(데모)</option>
+        <option value="60000" selected>집계 간격: 1분</option>
+        <option value="15000">집계 간격: 15초 (시연)</option>
+        <option value="5000">집계 간격: 5초 (시연)</option>
       </select>
       <button id="btnBle">모의 BLE 글래스 광고: 꺼짐</button>
       <button id="btnReset">점수 초기화</button>
     </div>
     <div class="controls">
-      <label style="font-size:12px;color:var(--muted);">감독관 화면 좌석 번호 <input type="number" id="seatNo" value="5" min="1" max="40" style="width:64px;" /></label>
+      <label style="font-size:12px;color:var(--muted);">좌석 번호 <input type="number" id="seatNo" value="5" min="1" max="40" style="width:64px;" /></label>
       <span id="seatInfo" style="font-size:12px;color:var(--muted);"></span>
-      <a href="/dashboard" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);">감독관 화면 새 창으로 열기</a>
+      <a href="/dashboard" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);">감독관 화면 열기</a>
     </div>
     <div class="controls">
       <select id="bleTarget" aria-label="실제 BLE 대상 기기" style="max-width:100%;"><option value="">실제 BLE 대상: 선택 안 함</option></select>
       <label style="font-size:12px;color:var(--muted);">신호 세기 <input type="number" id="bleMinRssi" value="-75" min="-100" max="-30" style="width:60px;" /> dBm 이상</label>
-      <span id="bleStatus" style="font-size:12px;color:var(--muted);">실제 BLE: python ble_scan.py 로 켜야 사용 가능</span>
+      <span id="bleStatus" style="font-size:12px;color:var(--muted);">실제 BLE: ble_scan.py를 실행해야 쓸 수 있습니다</span>
     </div>
     <div class="badges">
       <span id="badgeBLE" class="badge">실제 BLE 감지</span>
@@ -102,29 +102,29 @@
       <span id="badgeMULTI" class="badge">얼굴 2개 이상</span>
     </div>
     <div class="manual-test" style="margin-top:10px;">
-      <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">카메라/영상 없이 점수식만 확인: 클릭하면 그 신호가 이번 창에 x=1로 기록됨</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">카메라 없이 신호 넣어 보기</div>
       <button id="manGAZE">고개 이탈 발생</button>
       <button id="manTOUCH">손-얼굴 접촉 발생</button>
       <button id="manSEAT">자리 이탈 발생</button>
       <button id="manMULTI">얼굴 2개 발생</button>
     </div>
     <div class="timerline">다음 집계까지: <span id="timerText">-</span></div>
-    <div id="statusText">카메라 시작을 누르면 모델을 불러옵니다 (최초 1회, 인터넷 필요).</div>
+    <div id="statusText">[카메라 시작]을 누르면 인식 모델을 불러옵니다. 처음 한 번은 인터넷이 필요합니다.</div>
   </section>
 
   <section>
     <div class="total">
       <div id="probText" class="prob low">정상 범위</div>
-      <div class="llr">누적 LLR = <span id="llrText">0.00</span> (확률 아님 · 0 초과 주의, 3 초과 확인 권장, 6 초과 우선 확인)</div>
+      <div class="llr">누적 점수 <span id="llrText">0.00</span> (0 초과 주의 · 3 초과 확인 권장 · 6 초과 우선 확인)</div>
     </div>
     <div id="bars"></div>
-    <h3 style="margin:14px 0 4px;font-size:14px;">근거 사건 로그 (x≥0.3 &amp; Δ&gt;0, ScoreEngine과 동일 조건)</h3>
+    <h3 style="margin:14px 0 4px;font-size:14px;">근거 (최근 순)</h3>
     <table>
-      <thead><tr><th style="width:70px;">시간</th><th>신호</th><th style="width:40px;">x</th><th style="width:70px;">Δ(LLR)</th></tr></thead>
+      <thead><tr><th style="width:70px;">시간</th><th>신호</th><th style="width:40px;">세기</th><th style="width:70px;">점수 변화</th></tr></thead>
       <tbody id="evidenceBody"></tbody>
     </table>
     <details>
-      <summary>신호별 가정값(p1, p0, 상한) 보기</summary>
+      <summary>신호별 설정값 보기</summary>
       <table id="assumeTable"></table>
     </details>
   </section>
@@ -170,7 +170,7 @@ function render(state){
   evidenceBody.innerHTML = state.events.map(([t,label,d]) => `<tr><td>${t}</td><td>${label}</td><td>1</td><td>+${d.toFixed(2)}</td></tr>`).join("");
 }
 function serverDown(){
-  document.getElementById("statusText").textContent = "점수 서버에 연결할 수 없습니다. java -cp out kr.examguard.suspicion.DemoServer 를 실행하세요.";
+  document.getElementById("statusText").textContent = "점수 서버에 연결할 수 없습니다. 시험 앱(run.bat)을 먼저 실행하세요.";
 }
 
 // ---- 창(윈도) 집계 ----
@@ -278,7 +278,7 @@ async function createWithFallback(Cls, opts){
 let visionFileset = null;
 async function ensureModels(){
   if (faceLandmarker && handLandmarker && poseLandmarker) return;
-  statusText.textContent = "모델 불러오는 중... (최초 1회)";
+  statusText.textContent = "인식 모델을 불러오는 중입니다...";
   visionFileset = await FilesetResolver.forVisionTasks(
     `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`
   );
@@ -297,7 +297,7 @@ async function ensureModels(){
     baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" },
     runningMode: "VIDEO",
   });
-  statusText.textContent = "모델 로딩 완료.";
+  statusText.textContent = "인식 모델을 불러왔습니다.";
 }
 
 function faceBBox(lm){
@@ -446,9 +446,9 @@ btnStart.addEventListener("click", async () => {
     rafId = requestAnimationFrame(loop);
     btnStop.disabled = false;
     sourceSel.disabled = true; videoFileInput.disabled = true;
-    statusText.textContent = "실행 중.";
+    statusText.textContent = "감지 중입니다.";
   } catch (e) {
-    statusText.textContent = "오류: " + e.message + " (카메라 권한, 또는 storage.googleapis.com / cdn.jsdelivr.net 접근 가능 여부를 확인하세요. file://로 열었다면 로컬 서버로 다시 열어보세요.)";
+    statusText.textContent = "오류: " + e.message + " (카메라 권한과 인터넷 연결을 확인하세요)";
     btnStart.disabled = false;
   }
 });
@@ -466,7 +466,7 @@ document.getElementById("btnStop").addEventListener("click", () => {
   btnStart.disabled = false;
   document.getElementById("btnStop").disabled = true;
   sourceSel.disabled = false; videoFileInput.disabled = false;
-  statusText.textContent = "정지됨.";
+  statusText.textContent = "정지했습니다.";
 });
 
 for (const key of ["GAZE","TOUCH","SEAT","MULTI"]){

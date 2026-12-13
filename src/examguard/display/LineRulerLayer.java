@@ -15,7 +15,7 @@ public class LineRulerLayer extends ZeroInfoSpotlightLayer {
 
     @Override
     public String getName() {
-        return "부분 표시 · 줄 단위 (읽기 자)";
+        return "부분 표시 (한 줄)";
     }
 
     /** 마우스 높이에 가장 가까운 줄 하나를 화면 폭 전체로 */

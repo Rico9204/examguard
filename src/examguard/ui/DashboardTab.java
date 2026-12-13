@@ -71,7 +71,7 @@ public class DashboardTab extends JPanel {
           .append(r.isKeyboardMode() ? "  [편의 제공 모드]" : "").append('\n');
         sb.append("점수: ").append(r.getScore()).append(" / ").append(p.getMaxScore()).append("\n\n");
 
-        sb.append("▶ 감독관 확인 권장 (판정 아님)\n");
+        sb.append("▶ 확인이 필요한 항목\n");
         if (r.getReviewFlags().isEmpty()) {
             sb.append("  특이사항 없음\n");
         } else {
@@ -83,7 +83,7 @@ public class DashboardTab extends JPanel {
         for (int i = 0; i < times.length; i++) {
             sb.append(i > 0 ? " · " : "").append(i + 1).append("번 ").append(times[i] / 1000).append("초");
         }
-        sb.append("\n저장: ").append(savedTo);
+        sb.append("\n결과 파일: ").append(savedTo);
         resultArea.setText(sb.toString());
         resultArea.setCaretPosition(0);
         refresh();

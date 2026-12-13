@@ -17,7 +17,7 @@ public class SpotlightLayer implements ProtectionLayer {
 
     @Override
     public String getName() {
-        return "부분 표시 (스포트라이트)";
+        return "부분 표시 (흐린 원, 비교용)";
     }
 
     /**
