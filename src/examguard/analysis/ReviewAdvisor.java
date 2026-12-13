@@ -36,13 +36,13 @@ public final class ReviewAdvisor {
             double seconds = timeSpentMs[i] / 1000.0;
             int expected = v.getSource().getExpectedSeconds();
             if (seconds < expected * TOO_FAST_RATIO) {
-                flags.add(String.format("문제 %d: 보통 %d초 걸리는 계산 문제를 %.0f초 만에 정답 — 풀이 과정 확인"
-                                + " (기준값 미보정: 실력 있는 수험자도 걸릴 수 있음)",
+                flags.add(String.format("문제 %d: 보통 %d초 걸리는 계산 문제를 %.0f초 만에 맞힘. 풀이 과정을 확인하세요"
+                                + " (실력이 좋은 수험자일 수도 있습니다)",
                         i + 1, expected, seconds));
             }
         }
         if (keyboardMode) {
-            flags.add("편의 제공(방향키 이동) 모드 응시 — 별도 감독 기록과 함께 검토");
+            flags.add("편의 제공(방향키 이동)으로 응시함. 별도 감독 기록과 함께 확인하세요");
         }
         return flags;
     }

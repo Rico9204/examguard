@@ -52,7 +52,7 @@ final class ScoreView extends JPanel {
         events.setFont(CbtStyle.font(java.awt.Font.PLAIN, 12));
         events.setForeground(CbtStyle.INK);
         JScrollPane sp = new JScrollPane(events);
-        sp.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(CbtStyle.LINE), "근거 사건 (최근 순)"));
+        sp.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(CbtStyle.LINE), "근거 (최근 순)"));
         add(top, BorderLayout.NORTH);
         add(bars, BorderLayout.CENTER);
         add(sp, BorderLayout.SOUTH);
@@ -72,12 +72,12 @@ final class ScoreView extends JPanel {
             total.setText(String.format(Locale.US, "%.1f", v.total()));
             Color c = bandColor(v.total());
             total.setForeground(CbtStyle.mix(c, Color.BLACK, 0.35));
-            band.setText(v.band() + "  (LLR, 확률 아님 · 0 초과 주의 · 3 초과 확인 권장 · 6 초과 우선 확인)");
+            band.setText(v.band() + "  (0 초과 주의 · 3 초과 확인 권장 · 6 초과 우선 확인)");
             bars.parts = v.parts();
             StringBuilder sb = new StringBuilder();
             for (LiveScore.Event e : v.events())
                 sb.append(e.t()).append("  ").append(e.label()).append(e.d() > 0 ? String.format(Locale.US, "  (+%.1f)", e.d()) : "").append('\n');
-            events.setText(sb.length() == 0 ? "두드러진 개별 사건 없음" : sb.toString());
+            events.setText(sb.length() == 0 ? "눈에 띄는 사건 없음" : sb.toString());
             events.setCaretPosition(0);
         }
         bars.repaint();

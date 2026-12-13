@@ -187,15 +187,15 @@ public class CbtExamFrame extends JFrame {
         int minutes = session.getDurationSeconds() / 60;
         card.add(CbtStyle.label("<html><div style='width:600px'>"
                 + "<ol>"
-                + "<li>시험 시간은 <b>" + minutes + "분</b>입니다. 남은 시간은 오른쪽 위에 표시되며, "
-                + "시간이 끝나면 자동 제출됩니다.</li>"
-                + "<li>문제는 흐리게 표시되며, <b>마우스를 올린 곳</b>"
-                + (session.isKeyboardMode() ? "(또는 방향키로 옮긴 곳)" : "") + "만 선명하게 보입니다.</li>"
-                + "<li>답은 오른쪽 <b>[답안 표기란]</b>에서 고르거나 입력합니다. 제출 전까지 언제든 바꿀 수 있습니다.</li>"
-                + "<li>문제 화면의 <b>마우스·방향키·스크롤 움직임은 부정행위 방지를 위해 기록·분석</b>되며, "
-                + "시험 관리 목적으로만 쓰고 정해진 기간이 지나면 파기합니다.</li>"
-                + "<li>답안은 30초마다 임시 저장되어, 장애가 생겨도 이어서 응시할 수 있습니다.</li>"
-                + "<li>시험지는 응시자마다 문장 표현, 숫자, 보기 순서가 다르게 구성되며, 유출 시 추적할 수 있습니다.</li>"
+                + "<li>시험 시간은 <b>" + minutes + "분</b>입니다. 남은 시간은 화면 오른쪽 위에 나오며, "
+                + "시간이 끝나면 답안이 자동으로 제출됩니다.</li>"
+                + (layer instanceof examguard.display.PlainLayer ? ""
+                        : "<li>문제는 <b>마우스를 올린 부분</b>" + (session.isKeyboardMode() ? "(또는 방향키로 옮긴 부분)" : "")
+                        + "만 보이고, 나머지는 회색 막대로 가려집니다.</li>")
+                + "<li>답은 오른쪽 <b>[답안 표기란]</b>에서 고르거나 입력합니다. 제출하기 전까지 언제든 고칠 수 있습니다.</li>"
+                + "<li>답안은 30초마다 자동으로 저장되므로, 컴퓨터에 문제가 생겨도 이어서 응시할 수 있습니다.</li>"
+                + "<li>시험지는 응시자마다 보기 순서와 숫자가 다릅니다. 화면에는 응시자 식별 코드가 표시되어, "
+                + "촬영된 화면이 유출되면 출처를 확인할 수 있습니다.</li>"
                 + "<li>스마트 안경, 휴대폰, 스마트워치 등 촬영·통신 기기는 반입할 수 없습니다.</li>"
                 + "</ol></div></html>", Font.PLAIN, 15, CbtStyle.INK), gbc(1));
 
@@ -236,8 +236,8 @@ public class CbtExamFrame extends JFrame {
                 BorderFactory.createLineBorder(CbtStyle.LINE), BorderFactory.createEmptyBorder(8, 12, 8, 12)));
         titleBar.add(questionTitle, BorderLayout.WEST);
         titleBar.add(CbtStyle.label(session.isKeyboardMode()
-                ? "마우스를 올린 곳만 선명하게 보입니다 · 방향키로도 이동 (편의 제공)"
-                : "마우스를 올린 곳만 선명하게 보입니다",
+                ? "마우스를 올린 부분만 보입니다 · 방향키로도 옮길 수 있습니다"
+                : "마우스를 올린 부분만 보입니다",
                 Font.PLAIN, 13, CbtStyle.MUTED), BorderLayout.EAST);
         question.add(titleBar, BorderLayout.NORTH);
 
@@ -331,7 +331,7 @@ public class CbtExamFrame extends JFrame {
             ProtectionLayer[] modes = {
                     layer.getClass() == ZeroInfoSpotlightLayer.class ? layer : new ZeroInfoSpotlightLayer(),
                     layer instanceof LineRulerLayer ? layer : new LineRulerLayer()};
-            String[] modeNames = {"정보 없는 원", "줄 단위"};
+            String[] modeNames = {"원", "한 줄"};
             JComboBox<String> compare = new JComboBox<>(modeNames);
             for (int i = 0; i < modes.length; i++) if (modes[i] == layer) compare.setSelectedIndex(i);
             compare.setFont(CbtStyle.font(Font.PLAIN, 13));
@@ -493,8 +493,8 @@ public class CbtExamFrame extends JFrame {
         ZeroInfoSpotlightLayer calm = new ZeroInfoSpotlightLayer();
         examPanel.setLayer(calm);
         String at = java.time.LocalTime.now().withNano(0).toString();
-        session.addSupervisorNote(at + " 깜빡임 끄기(F2) 사용 — 이후 정지 화면. 이 시각 이후 촬영 여부 확인");
-        warningLabel.setText("깜빡임을 껐습니다 (감독관 기록에 남습니다).");
+        session.addSupervisorNote(at + " 깜빡임 끄기(F2) 사용, 이후 정지 화면으로 응시");
+        warningLabel.setText("깜빡임을 껐습니다. 이 기록은 감독관에게 전달됩니다.");
     }
 
     // ───────────────────────── 동작
@@ -641,7 +641,7 @@ public class CbtExamFrame extends JFrame {
             return;
         }
         int ok = JOptionPane.showConfirmDialog(this,
-                "시험을 중단하고 창을 닫을까요? (감독관 전용)\n답안은 제출되지 않고 임시 저장되며, 다시 열면 이어서 응시할 수 있습니다.",
+                "시험을 중단하고 창을 닫을까요? (감독관 전용)\n답안은 제출되지 않고 저장됩니다. 같은 응시자로 다시 열면 이어서 응시할 수 있습니다.",
                 "시험 중단", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) return;
         finished = true;

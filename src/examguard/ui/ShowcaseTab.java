@@ -55,13 +55,13 @@ final class ShowcaseTab extends JPanel {
 
         Page page = new Page();
         page.add(header());
-        page.add(section("네 가지 보호 장치", "각 장치는 한 가지 공격만 확실하게 맡습니다. 숫자는 자체 점검(SelfTest)으로 잰 값입니다."));
+        page.add(section("보호 기능", "숫자는 자체 점검(SelfTest) 결과입니다."));
         page.add(cards());
-        page.add(section("공격 방식별 대응", "어떤 공격을 막고, 어떤 공격은 못 막는지 그대로 보여 줍니다."));
+        page.add(section("공격별 대응", ""));
         page.add(matrix());
-        page.add(note("실시간 AI 커닝(평소처럼 읽으며 촬영)의 촬영 자체는 소프트웨어로 막을 수 없습니다. "
-                + "소지품 검사·전파 탐지·감독관 확인 같은 하드웨어·제도 대책의 영역으로 둡니다."));
-        page.add(section("솔직한 한계와 버린 설계", "근거가 약한 기능은 넣지 않고 지웠습니다. 자세한 기록은 README와 docs/에 있습니다."));
+        page.add(note("문제를 평소처럼 읽으면서 실시간으로 촬영하는 것은 소프트웨어로 막을 수 없습니다. "
+                + "이 경우는 소지품 검사, 전파 탐지, 감독관 확인으로 대응해야 합니다."));
+        page.add(section("한계와 제외한 기능", "자세한 내용은 README에 있습니다."));
         page.add(bottom());
         page.add(Box.createVerticalStrut(24));
 
@@ -78,12 +78,12 @@ final class ShowcaseTab extends JPanel {
         p.setBackground(CbtStyle.NAVY);
         p.setBorder(BorderFactory.createEmptyBorder(26, 32, 24, 32));
         JLabel title = CbtStyle.label("시험 공정성 보호 시스템", Font.BOLD, 28, Color.WHITE);
-        JTextArea sub = text("스마트 안경·초소형 카메라 부정행위에 대응하는 소프트웨어 보완재입니다. "
-                + "기기 반입은 하드웨어·감독 대책이 막고, 이 프로그램은 촬영을 어렵게 하고, 유출 출처를 남기고, 감독관이 누구를 먼저 볼지 돕습니다.",
+        JTextArea sub = text("스마트 안경이나 초소형 카메라를 이용한 부정행위에 대응하는 CBT 시험 프로그램입니다. "
+                + "기기 반입은 소지품 검사와 감독으로 막고, 이 프로그램은 화면 촬영을 어렵게 하고 유출 출처를 남기며 감독관의 확인을 돕습니다.",
                 15, new Color(214, 224, 240));
         JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         chips.setOpaque(false);
-        for (String s : new String[]{"판정이 아니라 확인 우선순위", "응시자 화면엔 점수 비표시", "시험지·정답은 감독관에게도 비공개"}) {
+        for (String s : new String[]{"자동 판정 없음", "수험자에게 점수 비공개", "감독관에게 정답 비공개"}) {
             chips.add(new Chip(s, Color.WHITE, new Color(255, 255, 255, 40), 13));
         }
         p.add(title, BorderLayout.NORTH);
@@ -100,18 +100,18 @@ final class ShowcaseTab extends JPanel {
         row.setOpaque(false);
         row.setBorder(BorderFactory.createEmptyBorder(0, 32, 0, 32));
         row.add(card("억제", GOOD, "부분 표시",
-                "마우스가 있는 원(또는 한 줄)만 보이고, 나머지는 글자 정보가 전혀 없는 회색 막대입니다. 사진 한 장으로 문제 전체를 찍어 갈 수 없습니다.",
-                "0.00", "원 밖에 남은 글자 정보 (예전 흐린 원은 0.22)", "① 응시 시작"));
-        row.add(card("무력화", GOOD, "개인화 시험지",
-                "모두 같은 문항을 받지만 보기 순서와 숫자는 학번·비밀키로 정해져 학생마다 다릅니다. 옆 사람 답을 베끼면 내 시험지에서는 틀립니다.",
+                "마우스가 있는 부분(원 또는 한 줄)만 보이고 나머지는 회색 막대로 가립니다. 사진 한 장으로 문제 전체를 찍을 수 없습니다.",
+                "0.00", "가려진 부분에 남은 글자 정보 (흐림 처리 방식은 0.22)", "① 응시 시작"));
+        row.add(card("베끼기 방지", GOOD, "응시자별 시험지",
+                "문항은 같지만 보기 순서와 숫자가 응시자마다 다릅니다. 옆 사람 답을 그대로 베끼면 틀리게 됩니다.",
                 copy == null ? "—" : copy[0] + " / " + copy[2],
-                copy == null ? "계산 실패" : "숫자 답 3개를 베낀 학생 지목 · 흔한 실수는 " + copy[1] + "명", "② 감독 대시보드"));
+                copy == null ? "계산하지 못했습니다" : "옆 사람 숫자 답 3개를 베낀 응시자를 찾아냄 · 단순 실수는 " + copy[1] + "명", "② 감독 대시보드"));
         row.add(card("출처 확인", INFO, "식별 코드 워터마크",
-                "화면에 응시자 식별 코드를 비스듬히 깔아, 찍힌 사진·캡처가 누구 화면인지 알 수 있습니다. 코드는 수험번호의 해시라 사진에 개인정보가 남지 않습니다.",
-                "1장 = 1명", "찍힌 사진 한 장으로 누구 화면인지 확인", "① 응시 시작"));
-        row.add(card("우선순위", INFO, "감독관 보조",
-                "웹캠·응시 앱 신호와 너무 빠른 정답·답 일치를 모아, 감독관이 누구를 먼저 확인할지 좌석별로 보여 줍니다. 부정행위를 자동으로 판정하지 않습니다.",
-                LiveSeats.ROOM_SEATS + "석", "시험장 한 곳 실시간 · 최종 판단은 감독관", "③ 감독관 확인"));
+                "화면에 응시자 식별 코드를 비스듬히 깔아 둡니다. 찍힌 사진만 보고도 누구 화면인지 알 수 있고, 코드는 수험번호를 변환한 값이라 개인정보가 드러나지 않습니다.",
+                "1장 = 1명", "사진 한 장으로 응시자 확인", "① 응시 시작"));
+        row.add(card("확인 순서", INFO, "감독관 보조",
+                "웹캠·응시 앱 신호와 답안 검사 결과를 모아 먼저 확인할 좌석을 알려 줍니다. 부정행위 여부는 감독관이 판단합니다.",
+                LiveSeats.ROOM_SEATS + "석", "시험장 한 곳 기준", "③ 감독관 확인"));
         return row;
     }
 
@@ -133,7 +133,7 @@ final class ShowcaseTab extends JPanel {
         c.add(left(CbtStyle.label(metric, Font.BOLD, 30, accent)));
         c.add(left(text(caption, 12, CbtStyle.MUTED)));
         c.add(Box.createVerticalStrut(12));
-        c.add(left(CbtStyle.label("시연 → " + where, Font.PLAIN, 12, CbtStyle.NAVY_LIGHT)));
+        c.add(left(CbtStyle.label("→ " + where, Font.PLAIN, 12, CbtStyle.NAVY_LIGHT)));
         return c;
     }
 
@@ -169,14 +169,14 @@ final class ShowcaseTab extends JPanel {
     // ── 공격 방식별 대응표
 
     private JComponent matrix() {
-        String[] cols = {"부분 표시", "개인화 시험지", "워터마크", "답안·시간 검사"};
+        String[] cols = {"부분 표시", "응시자별 시험지", "워터마크", "답안·시간 검사"};
         String[][] rows = {
-                {"한 번에 문제 전체를 촬영", "막음", "", "출처 확인", ""},
-                {"화면을 훑으며 여러 장 녹화", "일부", "", "출처 확인", ""},
-                {"평소처럼 읽으며 실시간 촬영 → AI 풀이", "못 막음", "못 막음", "", "일부"},
-                {"촬영·캡처한 문제를 유출", "일부", "", "출처 확인", ""},
-                {"수험자끼리 답 공유·베끼기", "", "무력화", "", "감지"},
-                {"유출본을 옮겨 적어 코드 제거", "", "", "사라짐", ""},
+                {"문제 전체를 한 번에 촬영", "막음", "", "출처 확인", ""},
+                {"화면을 훑으며 여러 장 촬영", "일부", "", "출처 확인", ""},
+                {"읽으면서 실시간 촬영 후 AI로 풀이", "못 막음", "못 막음", "", "일부"},
+                {"촬영·캡처한 문제 유출", "일부", "", "출처 확인", ""},
+                {"수험자끼리 답 공유·베끼기", "", "막음", "", "감지"},
+                {"유출본을 옮겨 적어 코드 제거", "", "", "못 막음", ""},
         };
         Card box = new Card(null);
         box.setLayout(new GridBagLayout());
@@ -211,10 +211,10 @@ final class ShowcaseTab extends JPanel {
         g.gridwidth = cols.length + 1;
         JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
         legend.setOpaque(false);
-        legend.add(dot("막음·무력화", GOOD));
+        legend.add(dot("막음", GOOD));
         legend.add(dot("감지·출처 확인", INFO));
         legend.add(dot("일부", PART));
-        legend.add(dot("못 막음·사라짐", FAIL));
+        legend.add(dot("못 막음", FAIL));
         box.add(legend, g);
         return padded(box);
     }
@@ -227,10 +227,10 @@ final class ShowcaseTab extends JPanel {
             return p;
         }
         Color c = switch (s) {
-            case "막음", "무력화" -> GOOD;
+            case "막음" -> GOOD;
             case "감지", "출처 확인" -> INFO;
             case "일부" -> PART;
-            case "못 막음", "사라짐" -> FAIL;
+            case "못 막음" -> FAIL;
             default -> NONE;
         };
         p.add(new Chip(s, c, CbtStyle.mix(c, Color.WHITE, 0.86), 13));
@@ -258,18 +258,18 @@ final class ShowcaseTab extends JPanel {
         row.setOpaque(false);
         row.setBorder(BorderFactory.createEmptyBorder(0, 32, 0, 32));
         row.add(list("한계", FAIL, new String[][]{
-                {"실시간 AI 커닝", "읽는 곳이 곧 보이는 곳이라 평소처럼 읽으며 찍으면 못 막습니다."},
-                {"훑어서 녹화", "부분 표시로 시간이 더 걸릴 뿐, 감지하지는 않습니다."},
-                {"너무 빠른 정답", "기준(예상 시간의 25%)이 미보정이라 실측 기록으로 다시 맞춰야 합니다."},
-                {"감독 서버 점수", "신호별 확률 값은 실측 전 가정값입니다."},
-                {"시각장애 수험자", "부분 표시를 쓸 수 없어 별도 시험실·감독이 필요합니다."},
+                {"실시간 AI 커닝", "보이는 부분을 읽는 대로 찍으면 막을 수 없습니다."},
+                {"훑으며 촬영", "시간이 더 걸리게 할 뿐, 감지하지는 못합니다."},
+                {"너무 빠른 정답", "기준(예상 시간의 25%)을 실제 응시 기록으로 다시 정해야 합니다."},
+                {"감독 서버 점수", "신호별 수치는 실제로 측정하기 전에 정한 값입니다."},
+                {"시각장애 수험자", "부분 표시를 쓸 수 없어 별도 시험실이 필요합니다."},
         }));
-        row.add(list("검토 후 버린 설계", NONE, new String[][]{
-                {"마우스 궤적 판정", "가짜 궤적으로만 맞춘 기준이라 오탐률 같은 정량 지표가 없음"},
-                {"학생별 시험지 미리보기", "감독관이 정답 번호를 보고 수험자와 짜고 맞출 통로가 됨"},
-                {"확인 질문 중계 탐지", "응답 시간 차이(노이즈)가 중계 지연(신호)보다 크고, 느린 수험자가 오탐됨"},
-                {"깜빡임 마스킹", "녹화 여러 장을 평균하면 뚫리고, 광과민성 위험 대역"},
-                {"색 열쇠 · 셀로판 안경", "컬러 카메라로 찍어 색 채널만 나누면 해독됨"},
+        row.add(list("검토 후 제외한 기능", NONE, new String[][]{
+                {"마우스 궤적 판정", "실제 응시 데이터가 없어 오탐률을 잴 수 없음"},
+                {"응시자별 시험지 미리보기", "감독관이 정답 번호를 알게 되어 수험자와 짤 위험이 있음"},
+                {"확인 질문 중계 탐지", "응답 시간의 개인차가 중계 지연보다 커서, 느린 수험자가 의심받음"},
+                {"깜빡임 마스킹", "여러 장을 평균하면 내용이 드러나고, 광과민성 발작 위험이 있음"},
+                {"셀로판 안경(색 분리)", "컬러 카메라로 찍은 뒤 색만 분리하면 내용이 보임"},
         }));
         return row;
     }
@@ -296,8 +296,10 @@ final class ShowcaseTab extends JPanel {
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBorder(BorderFactory.createEmptyBorder(26, 32, 12, 32));
         p.add(left(CbtStyle.label(title, Font.BOLD, 20, CbtStyle.NAVY)));
-        p.add(Box.createVerticalStrut(4));
-        p.add(left(text(caption, 13, CbtStyle.MUTED)));
+        if (!caption.isEmpty()) {
+            p.add(Box.createVerticalStrut(4));
+            p.add(left(text(caption, 13, CbtStyle.MUTED)));
+        }
         return p;
     }
 

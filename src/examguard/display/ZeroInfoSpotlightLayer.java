@@ -28,7 +28,7 @@ public class ZeroInfoSpotlightLayer extends SpotlightLayer {
 
     @Override
     public String getName() {
-        return "부분 표시 · 정보 없는 원";
+        return "부분 표시 (원)";
     }
 
     @Override

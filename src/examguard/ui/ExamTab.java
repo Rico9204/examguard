@@ -121,9 +121,9 @@ public class ExamTab extends JPanel {
         setup.add(new JLabel("보호 방식"));
         setup.add(layerBox);
         setup.add(Box.createHorizontalStrut(10));
-        setup.add(new JLabel("스포트라이트 반경"));
+        setup.add(new JLabel("보이는 원 크기"));
         setup.add(radiusSlider);
-        keyboardBox.setToolTipText("마우스 사용이 어려운 수험자(편의 제공 신청자)에게만 켜세요. 방향키 이동도 기록·분석됩니다.");
+        keyboardBox.setToolTipText("마우스를 쓰기 어려운 수험자(편의 제공 신청자)에게만 켜세요.");
         // 한 줄 FlowLayout은 줄바꿈이 안 돼 좁은 창·고배율 화면에서 버튼이 잘리므로 둘째 줄로 분리
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.add(keyboardBox);
@@ -134,12 +134,10 @@ public class ExamTab extends JPanel {
         add(top, BorderLayout.NORTH);
 
         JLabel guide = new JLabel("<html><div style='text-align:center; width:600px'>"
-                + "<h2>응시 시작 (감독관)</h2>"
-                + "<p>응시자와 보호 방식을 고른 뒤 <b>CBT 시험 창 열기</b>를 누르세요.</p><br>"
-                + "<p>새 창에서 실제 CBT 시험장과 같은 순서로 진행됩니다.<br>"
-                + "수험자 정보 확인 → 안내사항 → 문제 풀이 → 답안 제출</p><br>"
-                + "<p style='color:gray'>진행 상황과 제출 결과는 감독 대시보드(②)에서 확인합니다.<br>"
-                + "모니터가 두 대라면 시험 창과 대시보드를 나란히 띄워 시연하세요.</p>"
+                + "<h2>응시 시작</h2>"
+                + "<p>응시자와 보호 방식을 고른 뒤 <b>[CBT 시험 창 열기]</b>를 누르세요.</p><br>"
+                + "<p>시험 창은 수험자 정보 확인, 안내사항, 문제 풀이, 답안 제출 순서로 진행됩니다.</p><br>"
+                + "<p style='color:gray'>진행 상황과 제출 결과는 ② 감독 대시보드에서 볼 수 있습니다.</p>"
                 + "</div></html>", SwingConstants.CENTER);
         add(guide, BorderLayout.CENTER);
 
@@ -192,7 +190,7 @@ public class ExamTab extends JPanel {
         lastSignalMinute = -1;
         if (sink != NullSink.INSTANCE) signalTimer.restart(); // 단독 실행이면 타이머도 돌리지 않는다
         setControlsEnabled(false);
-        status.setText("응시 중: " + student + (session.isKeyboardMode() ? "  [편의 제공 모드]" : "") + "  (CBT 시험 창)");
+        status.setText("응시 중: " + student + (session.isKeyboardMode() ? "  [편의 제공]" : ""));
     }
 
     /** CBT 창에서 답안을 제출하면 호출된다: 채점, 분석, 저장, 대시보드 표시 */
@@ -219,7 +217,7 @@ public class ExamTab extends JPanel {
         sink.emit(ExamSignal.submitted(seatOf(session), elapsedMinute(session), result));
         examFrame = null;
         setControlsEnabled(true);
-        status.setText("제출 완료: " + paper.getStudent() + "  ·  결과는 감독 대시보드(②)에서 확인");
+        status.setText("제출 완료: " + paper.getStudent() + ". 결과는 ② 감독 대시보드에서 볼 수 있습니다.");
     }
 
     private void autosave(ExamSession session) {
@@ -235,7 +233,7 @@ public class ExamTab extends JPanel {
         dashboard.sessionAborted();
         examFrame = null;
         setControlsEnabled(true);
-        status.setText("시험이 중단되었습니다 (답안 미제출, 임시 저장됨 — 같은 수험자로 다시 열면 이어서 응시).");
+        status.setText("시험을 중단했습니다. 답안은 제출되지 않고 저장되었으며, 같은 응시자로 다시 열면 이어서 응시할 수 있습니다.");
     }
 
     /** 시험 시작 직후와 매 분: 좌석 유지와 응시 중 사건 기록을 감독 서버로 보낸다 (판정 아님, 신호만) */

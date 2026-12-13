@@ -61,7 +61,7 @@ final class SupervisorTab extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         JLabel head = CbtStyle.label("감독관 확인 화면", Font.BOLD, 20, CbtStyle.NAVY);
-        JLabel sub = CbtStyle.label("웹캠 신호 · 응시 앱 신호를 합친 \"확인 우선순위\"입니다. 자동으로 부정행위를 판정하지 않으며 최종 판단은 감독관이 합니다. 점수는 확률이 아니라 가정값 기반 로그우도비(LLR)입니다.",
+        JLabel sub = CbtStyle.label("웹캠과 응시 앱에서 들어온 신호로 먼저 확인할 좌석을 정렬합니다. 부정행위 여부는 감독관이 직접 확인해 판단합니다.",
                 Font.PLAIN, 12, CbtStyle.MUTED);
         JPanel north = new JPanel(new BorderLayout());
         north.setOpaque(false);
@@ -73,7 +73,7 @@ final class SupervisorTab extends JPanel {
         JPanel mapBox = new JPanel(new BorderLayout(0, 6));
         mapBox.setBackground(CbtStyle.PANEL);
         mapBox.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CbtStyle.LINE), BorderFactory.createEmptyBorder(8, 8, 8, 8)));
-        mapBox.add(CbtStyle.label("시험장 좌석 배치 (" + ROWS + "행 × " + COLS + "열, " + LiveSeats.ROOM_SEATS + "석) · 색 = 점수 구간, 회색 = 신호 없음", Font.BOLD, 13, CbtStyle.INK), BorderLayout.NORTH);
+        mapBox.add(CbtStyle.label("좌석 배치 (" + LiveSeats.ROOM_SEATS + "석) · 흰 칸은 신호 없음", Font.BOLD, 13, CbtStyle.INK), BorderLayout.NORTH);
         mapBox.add(map, BorderLayout.CENTER);
         mapBox.add(legend(), BorderLayout.SOUTH);
 
@@ -87,7 +87,7 @@ final class SupervisorTab extends JPanel {
             if (!e.getValueIsAdjusting() && r >= 0 && r < views.size()) select(views.get(r).seat()); // 표 행 순서 = views 순서
         });
         JScrollPane rankScroll = new JScrollPane(table);
-        rankScroll.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(CbtStyle.LINE), "확인 우선순위 (점수 높은 순)"));
+        rankScroll.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(CbtStyle.LINE), "확인 순서 (점수 높은 순)"));
         rankScroll.setPreferredSize(new Dimension(420, 200));
 
         JPanel left = new JPanel(new BorderLayout(0, 8));
@@ -112,7 +112,7 @@ final class SupervisorTab extends JPanel {
     private JPanel legend() {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         p.setOpaque(false);
-        String[] names = {"정상 범위", "주의 (LLR>0)", "확인 권장 (>3)", "우선 확인 (>6)"};
+        String[] names = {"정상 범위", "주의", "확인 권장", "우선 확인"};
         Color[] cols = {ScoreView.OK, ScoreView.NOTE, ScoreView.REVIEW, ScoreView.FIRST};
         for (int i = 0; i < names.length; i++) {
             JLabel l = CbtStyle.label(names[i], Font.PLAIN, 12, CbtStyle.MUTED);
@@ -162,7 +162,7 @@ final class SupervisorTab extends JPanel {
     private void refresh() {
         views = new ArrayList<>(DemoServer.seats().views(System.currentTimeMillis()));
         views.sort(Comparator.comparingDouble((LiveSeats.View v) -> v.score().total()).reversed());
-        count.setText(views.isEmpty() ? "실시간 좌석 없음 — 웹캠 탭에서 좌석을 정하거나 응시 앱을 시작하세요" : "실시간 좌석 " + views.size() + "개");
+        count.setText(views.isEmpty() ? "연결된 좌석이 없습니다. 응시를 시작하거나 ④ 웹캠 시연에서 좌석을 고르세요." : "연결된 좌석 " + views.size() + "개");
         model.setRowCount(0);
         int keepRow = -1;
         for (int i = 0; i < views.size(); i++) {
@@ -177,7 +177,7 @@ final class SupervisorTab extends JPanel {
         map.repaint();
         LiveSeats.View sel = views.stream().filter(v -> v.seat() == selected).findFirst().orElse(null);
         if (sel == null) {
-            detail.show(null, selected < 0 ? "좌석이나 순위 행을 눌러 근거를 확인하세요" : (selected + 1) + "번 좌석 — 신호 없음");
+            detail.show(null, selected < 0 ? "좌석이나 목록을 누르면 근거가 나옵니다" : (selected + 1) + "번 좌석: 신호 없음");
         } else {
             String st = sel.submitted() ? "답안 제출 완료" : sel.exam() && sel.minute() >= 0 ? "응시 중 " + sel.minute() + "분" : "";
             detail.show(sel.score(), (sel.seat() + 1) + "번 좌석 · " + (st.isEmpty() ? "" : st + " · ") + (sel.ageSec() > 3 ? "마지막 수신 " + sel.ageSec() + "초 전" : "수신 중"));
