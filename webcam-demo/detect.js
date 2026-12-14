@@ -19,6 +19,14 @@
   // 관자놀이를 만지는 손가락 끝: 엄지(4)·검지(8)·중지(12)
   var TOUCH_TIPS = [4, 8, 12];
 
+  // 얼굴 윤곽선(MediaPipe FACEMESH_FACE_OVAL) — 이 순서로 이으면 얼굴 테두리가 된다.
+  // 사각형 박스보다 얼굴 형태를 알아보기 쉽다(그리기용).
+  var FACE_OVAL = [
+    10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+    397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+    172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109
+  ];
+
   function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
   function lerp(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
 
@@ -63,7 +71,7 @@
   }
 
   var api = {
-    IDX: IDX, TOUCH_TIPS: TOUCH_TIPS,
+    IDX: IDX, TOUCH_TIPS: TOUCH_TIPS, FACE_OVAL: FACE_OVAL,
     dist: dist, lerp: lerp,
     templeRegions: templeRegions, templeHit: templeHit, templeContact: templeContact
   };

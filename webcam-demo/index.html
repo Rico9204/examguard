@@ -369,10 +369,17 @@ function setFlag(key){
 function draw(faces, hands, primaryIdx){
   ctx.clearRect(0,0,canvas.width,canvas.height);
   faces.forEach((lm, i) => {
-    const b = faceBBox(lm);
+    // 사각형 박스 대신 얼굴 윤곽선(FACE_OVAL)을 이어 얼굴 형태 그대로 테두리를 그린다
     ctx.strokeStyle = i === primaryIdx ? "#4ade80" : "#f59e0b";
     ctx.lineWidth = 2;
-    ctx.strokeRect(b.minX*canvas.width, b.minY*canvas.height, (b.maxX-b.minX)*canvas.width, (b.maxY-b.minY)*canvas.height);
+    ctx.beginPath();
+    EGDetect.FACE_OVAL.forEach((pi, k) => {
+      const p = lm[pi]; if (!p) return;
+      const X = p.x*canvas.width, Y = p.y*canvas.height;
+      if (k === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+    });
+    ctx.closePath();
+    ctx.stroke();
   });
   ctx.fillStyle = "#38bdf8";
   hands.forEach(hand => hand.forEach(p => {

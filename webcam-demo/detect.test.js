@@ -32,5 +32,10 @@ check("ROI 경계 밖(0.06>r) → 비접촉", d.templeContact([hand(8, 0.42, 0.5
 check("손 없음 → 비접촉", d.templeContact([], T).contact === false);
 check("손끝이 추적 안 됨(tip 비지정 좌표 0,0) → 비접촉", d.templeContact([hand(16, 0.36, 0.51)], T).contact === false);
 
+// 얼굴 윤곽선 데이터 유효성
+check("FACE_OVAL 링 길이 ≥ 30", Array.isArray(d.FACE_OVAL) && d.FACE_OVAL.length >= 30);
+check("FACE_OVAL 인덱스 0~467 정수", d.FACE_OVAL.every(i => Number.isInteger(i) && i >= 0 && i < 468));
+check("FACE_OVAL 중복 없음", new Set(d.FACE_OVAL).size === d.FACE_OVAL.length);
+
 console.log(`== ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
