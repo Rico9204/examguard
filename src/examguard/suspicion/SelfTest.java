@@ -1,7 +1,5 @@
 package examguard.suspicion;
 
-import java.util.Random;
-
 /** 의존성 없는 자체 점검. 실행: java -cp out examguard.suspicion.SelfTest */
 public final class SelfTest {
     static int fails = 0, n = 0;
@@ -28,25 +26,6 @@ public final class SelfTest {
         ScoreEngine h = new ScoreEngine(ctx, 2); h.setGlasses(0, true); h.setGlasses(1, false);
         h.observe(0, SignalType.TEMPLE, 0, 1); h.observe(1, SignalType.TEMPLE, 0, 1);
         check("안경 착용자의 안경 접촉은 덜 의심(문맥 보정)", h.score(0).llr < h.score(1).llr);
-
-        BleLocalizer loc = Simulation.nominalLoc();
-        double[] r = new double[loc.size()]; int seat = 7 * Simulation.COLS + 9;
-        for (int j = 0; j < r.length; j++) { double v = loc.mean(seat, j); r[j] = v < Simulation.THR ? Double.NaN : v; }
-        double[] w = loc.posterior(r); double sum = 0, mx = 0; int arg = -1;
-        for (int i = 0; i < w.length; i++) { sum += w[i]; if (w[i] > mx) { mx = w[i]; arg = i; } }
-        check("BLE 사후확률 합=1", Math.abs(sum - 1) < 1e-9);
-        check("잡음 없는 RSSI에서 정확한 좌석이 1위", arg == seat);
-        check("아무 PC도 못 보면 null", loc.posterior(nan(loc.size())) == null);
-
-        int ok = 0;
-        for (int t = 0; t < 10; t++) {
-            Random rnd = new Random(t); int stu = rnd.nextInt(300);
-            var page = LineShiftWatermark.render(77 + t, 24, LineShiftWatermark.shiftsFor(stu, 3, 24, 2));
-            double[] sh = LineShiftWatermark.readShifts(page, 77 + t, 24, 0, 24, 1.0);
-            var d = LineShiftWatermark.match(sh, 0, 24, 3, 300, 2);
-            if (d.best() == stu && d.z() > 3.3) ok++;
-        }
-        check("워터마크: 잡음 없는 24줄 사진 10/10 복호", ok == 10);
 
         var G = LiveScore.Signal.GAZE; var T = LiveScore.Signal.TOUCH; var M = LiveScore.Signal.MULTI;
         check("실시간: 관측이 없으면 -3.89 유지", live(set(), set(), set()).equals("-3.89 -3.89 -3.89"));
@@ -108,5 +87,4 @@ public final class SelfTest {
         for (var w : windows) { score.window(w); out.add(String.format(java.util.Locale.US, "%.2f", score.total())); }
         return out.toString();
     }
-    static double[] nan(int n) { double[] x = new double[n]; java.util.Arrays.fill(x, Double.NaN); return x; }
 }

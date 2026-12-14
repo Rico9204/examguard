@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * HTTP와 분리해 두어 서버 없이 SelfTest로 점검한다. 좌석 번호는 0부터(화면의 S 배열 순서).
  */
 public final class LiveSeats {
-    /** 실시간 감독은 시험장 한 곳(5행 × 8열 = 40석)을 가정한다. 응시자 번호 1~40 = 좌석 번호. 합성 실험(Simulation.N)과는 별개. */
+    /** 실시간 감독은 시험장 한 곳(5행 × 8열 = 40석)을 가정한다. 응시자 번호 1~40 = 좌석 번호. */
     public static final int ROOM_ROWS = 5, ROOM_COLS = 8, ROOM_SEATS = ROOM_ROWS * ROOM_COLS;
 
     static final class Seat {

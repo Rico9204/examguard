@@ -7,7 +7,6 @@ rem   run.bat student      student PC: student screen only (sends signals to the
 rem   run.bat admin        supervisor PC: supervisor screen only + built-in server + webcam
 rem   run.bat linked       same as student (kept for old notes)
 rem   run.bat supervisor   supervisor server only (no window): webcam demo http://localhost:8787/  dashboard http://localhost:8787/dashboard
-rem   run.bat leak         leaked-photo tracing page http://localhost:8788/
 rem   run.bat selftest     self tests (exam client + supervisor)
 cd /d "%~dp0"
 
@@ -29,7 +28,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-copy /y src\examguard\suspicion\*.html out\examguard\suspicion\ >nul
 
 set "JOPTS=-Dfile.encoding=UTF-8"
 set "MAIN=examguard.Main"
@@ -38,7 +36,6 @@ if /i "%~1"=="student" set "MODE=student"
 if /i "%~1"=="linked" set "MODE=student"
 if /i "%~1"=="admin" set "MODE=admin"
 if /i "%~1"=="supervisor" set "MAIN=examguard.suspicion.DemoServer"
-if /i "%~1"=="leak" set "MAIN=examguard.suspicion.LeakServer"
 if /i "%~1"=="selftest" (
   "%JDKBIN%java" %JOPTS% -cp out examguard.SelfTest
   "%JDKBIN%java" %JOPTS% -cp out examguard.suspicion.SelfTest
