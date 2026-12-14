@@ -6,6 +6,7 @@ import examguard.bridge.SuspicionSink;
 import examguard.suspicion.DemoServer;
 
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 /**
@@ -69,15 +70,27 @@ public final class App {
         return mode == Mode.DEMO;
     }
 
+    /** 수험자 화면에서 연 시험이 진행 중인가 (감독관 전용 실행에서는 항상 false) */
+    boolean examRunning() {
+        return runner != null && runner.isRunning();
+    }
+
     void showStudent() {
         if (student == null) return;
+        if (examRunning()) {
+            // 시험 중에 입장 화면을 띄우면 시험 창을 덮고, 시작·전환 버튼도 모두 막혀 빠져나올 수 없다
+            JOptionPane.showMessageDialog(admin, "시험이 진행 중입니다. 지금은 왼쪽 시험 창이 수험자 화면입니다.\n"
+                    + "답안을 제출하거나 시험을 중단하면 수험자 입장 화면으로 돌아갑니다.",
+                    "시험 진행 중", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
         if (admin != null) admin.setVisible(false);
         student.setVisible(true);
         student.toFront();
     }
 
     void showAdmin() {
-        if (admin == null || runner.isRunning()) return; // 시험 중에는 나란히 보기가 감독 화면을 맡는다
+        if (admin == null || examRunning()) return; // 시험 중에는 나란히 보기가 감독 화면을 맡는다
         student.setVisible(false);
         admin.setVisible(true);
         admin.toFront();

@@ -160,6 +160,11 @@ public class StudentFrame extends JFrame {
                         host.closed(false);
                     }
                 });
+        if (frame == null) { // 이어서 응시 물음을 닫음: 기록은 그대로 두고 입장 화면에 남는다
+            say("응시를 시작하지 않았습니다. 이전 응시 기록은 그대로 남아 있습니다.", CbtStyle.MUTED);
+            numberField.requestFocusInWindow();
+            return;
+        }
         setVisible(false);
         frame.setVisible(true);
         if (settings.sideBySide) host.opened(frame, student); // 시연: 왼쪽 시험 창, 오른쪽 실시간 감독

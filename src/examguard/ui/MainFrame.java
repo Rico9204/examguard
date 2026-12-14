@@ -8,6 +8,7 @@ import examguard.ui.cbt.CbtStyle;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import java.awt.BorderLayout;
@@ -16,6 +17,8 @@ import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 /**
  * 감독관 화면: 시스템 소개 · 실시간 감독 · 제출 결과 · 시험 설정. 시험은 여기서 열지 않고 수험자 화면에서만 연다.
@@ -58,7 +61,20 @@ public class MainFrame extends JFrame implements StudentFrame.Host {
         root.add(tabs, BorderLayout.CENTER);
         setContentPane(root);
 
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        // 나란히 보기 중 감독관 창을 닫으면 시험 창까지 꺼지므로, 시험 중이면 먼저 확인한다
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                if (app.examRunning() && JOptionPane.showConfirmDialog(MainFrame.this,
+                        "시험이 진행 중입니다. 프로그램을 끄면 시험 창도 닫히고,\n"
+                                + "마지막 자동 저장(최대 30초 전) 이후에 표기한 답은 사라집니다.\n\n그래도 프로그램을 끌까요?",
+                        "프로그램 종료", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+                    return;
+                }
+                System.exit(0);
+            }
+        });
         setSize(1120, 780);
         setLocationRelativeTo(null);
     }

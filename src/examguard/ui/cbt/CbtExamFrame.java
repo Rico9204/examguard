@@ -502,9 +502,10 @@ public class CbtExamFrame extends JFrame {
         }
         if (JOptionPane.showConfirmDialog(this, msg.toString(), "답안 제출",
                 JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) return;
+        if (finished) return; // 확인 중에 시간이 끝나 이미 자동 제출됨
         if (JOptionPane.showConfirmDialog(this, "제출한 뒤에는 답안을 고칠 수 없습니다.\n정말 제출할까요?", "최종 확인",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
-        submitNow(false);
+        submitNow(false); // 확인 중에 시간이 끝나 자동 제출됐으면 submitNow가 아무것도 하지 않는다
     }
 
     private void submitNow(boolean timeUp) {
@@ -532,6 +533,10 @@ public class CbtExamFrame extends JFrame {
                 "시험을 중단하고 창을 닫을까요? (감독관 전용)\n답안은 제출되지 않고 저장됩니다. 같은 응시자로 다시 열면 이어서 응시할 수 있습니다.",
                 "시험 중단", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) return;
+        if (finished) { // 확인 창이 떠 있는 동안 시간이 끝나 이미 자동 제출됨: 중단하지 않고 창만 닫는다
+            dispose();
+            return;
+        }
         finished = true;
         clock.stop();
         autosaveTimer.stop();
