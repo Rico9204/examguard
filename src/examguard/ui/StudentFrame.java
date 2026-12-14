@@ -20,6 +20,8 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 /**
  * 수험자 화면: 수험번호를 넣고 바로 CBT 시험 창으로 들어간다. 점수·좌석·웹캠은 보이지 않는다.
@@ -48,6 +50,8 @@ public class StudentFrame extends JFrame {
     private final JTextField numberField = new JTextField(12);
     private final JLabel message = CbtStyle.label(" ", Font.PLAIN, 14, CbtStyle.MUTED);
     private final JButton startButton = CbtStyle.button("시험 시작", CbtStyle.NAVY, Color.WHITE);
+    /** 열려 있는 시험 창. 제출 완료 화면이 떠 있는 동안도 가리키므로, 창이 닫힐 때까지 "응시 중"으로 본다 */
+    private CbtExamFrame openExam;
 
     StudentFrame(App app, ExamSetup setup, ExamRunner runner, ExamSettings settings, Host host) {
         super("CBT 시험 · 수험자");
@@ -125,8 +129,18 @@ public class StudentFrame extends JFrame {
         return comp;
     }
 
+    /** 시험 창이 아직 떠 있는가 (완료 화면 포함). App이 화면 전환·종료를 막는 데 쓴다 */
+    boolean examWindowOpen() {
+        return openExam != null && openExam.isDisplayable();
+    }
+
     private void start() {
-        if (runner.isRunning()) return;
+        if (runner.isRunning() || examWindowOpen()) return; // 이미 응시 중이거나 완료 화면이 떠 있음
+        if (numberField.getText().trim().isEmpty()) {
+            say("수험번호를 입력하세요.", CbtStyle.WARNING);
+            numberField.requestFocusInWindow();
+            return;
+        }
         Student student = setup.find(numberField.getText());
         if (student == null) {
             say("등록되지 않은 수험번호입니다. 다시 확인해 주세요.", CbtStyle.WARNING);
@@ -134,6 +148,7 @@ public class StudentFrame extends JFrame {
             numberField.requestFocusInWindow();
             return;
         }
+        boolean[] submitted = {false};
         CbtExamFrame frame = runner.open(this, student, settings.layer, settings.radius, settings.keyboard,
                 new ExamRunner.Listener() {
                     @Override
@@ -148,13 +163,13 @@ public class StudentFrame extends JFrame {
 
                     @Override
                     public void finished(SessionResult result, String savedTo) {
-                        host.finished(result, savedTo);
-                        back("답안을 제출했습니다. 수고하셨습니다.", CbtStyle.NAVY, next(student));
-                        host.closed(true);
+                        host.finished(result, savedTo); // 감독관 화면에는 결과를 바로 올린다
+                        submitted[0] = true; // 입장 화면 복귀는 완료 화면을 보여 준 시험 창이 닫힐 때
                     }
 
                     @Override
                     public void aborted() {
+                        openExam = null; // 중단은 바로 입장 화면으로 돌아간다 (창 닫힘을 기다리지 않음)
                         host.aborted();
                         back("시험을 중단했습니다. 같은 수험번호로 다시 들어오면 이어서 응시할 수 있습니다.", CbtStyle.MUTED, student);
                         host.closed(false);
@@ -165,6 +180,19 @@ public class StudentFrame extends JFrame {
             numberField.requestFocusInWindow();
             return;
         }
+        openExam = frame;
+        frame.addWindowListener(new WindowAdapter() {
+            private boolean handled;
+
+            @Override
+            public void windowClosed(WindowEvent e) {
+                openExam = null; // 창이 닫혔으니 더는 응시 중이 아니다
+                if (handled || !submitted[0]) return; // 중단은 aborted()에서 이미 돌아왔다
+                handled = true;
+                back("답안을 제출했습니다. 수고하셨습니다.", CbtStyle.NAVY, next(student));
+                host.closed(true);
+            }
+        });
         setVisible(false);
         frame.setVisible(true);
         if (settings.sideBySide) host.opened(frame, student); // 시연: 왼쪽 시험 창, 오른쪽 실시간 감독

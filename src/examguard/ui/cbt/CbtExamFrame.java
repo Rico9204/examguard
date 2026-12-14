@@ -77,6 +77,8 @@ public class CbtExamFrame extends JFrame {
     private int current;
     private boolean warned;
     private boolean finished;
+    /** 제출 완료 화면을 보여 주는 시간. 지나면 시험 창이 스스로 닫힌다 ([창 닫기]로 바로 닫을 수도 있음) */
+    private static final int DONE_SCREEN_MS = 3_000;
 
     public CbtExamFrame(ExamSession session, ProtectionLayer layer, int radius,
                         IntConsumer onQuestionChanged, Consumer<ExamSession> onSubmit, Runnable onAbort,
@@ -517,11 +519,17 @@ public class CbtExamFrame extends JFrame {
         if (calculator != null) calculator.dispose();
         for (OmrRow r : rows) r.setInputEnabled(false);
         examPanel.clear();
-        onSubmit.accept(session);
+        onSubmit.accept(session); // 채점·저장은 바로 한다
         doneDetail.setText("<html><div style='text-align:center'>"
                 + (timeUp ? "시험 시간이 끝나 답안이 자동으로 제출되었습니다.<br>" : "")
-                + "표기한 문제 " + session.getAnsweredCount() + " / " + session.getQuestionCount() + "</div></html>");
+                + "표기한 문제 " + session.getAnsweredCount() + " / " + session.getQuestionCount()
+                + "<br><br>잠시 후 처음 화면으로 돌아갑니다.</div></html>");
         cards.show(root, "done");
+        toFront();
+        // 완료 화면을 잠깐 보여 준 뒤 창을 닫는다. 닫힌 창이 쌓이지 않고, 입장 화면 복귀는 창이 닫힐 때 한다
+        Timer close = new Timer(DONE_SCREEN_MS, e -> dispose());
+        close.setRepeats(false);
+        close.start();
     }
 
     private void requestClose() {

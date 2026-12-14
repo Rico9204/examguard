@@ -31,12 +31,16 @@ public final class App {
         ExamSettings settings = new ExamSettings();
 
         boolean serverUp = false;
+        String serverError = null;
         if (mode != Mode.STUDENT) {
             // 감독 서버를 이 프로세스 안에서 같이 켠다 (실시간 감독 탭이 점수를 직접 읽고, 카메라 감지 페이지도 같은 서버를 쓴다)
             try {
                 DemoServer.start();
                 serverUp = true;
             } catch (java.io.IOException e) {
+                // 포트 사용 중이면 BindException. 그 밖에 webcam-demo 폴더가 없을 때도 여기로 온다
+                serverError = e instanceof java.net.BindException
+                        ? "8787 포트를 다른 프로그램(이미 켜 둔 examguard 등)이 쓰고 있습니다." : e.getMessage();
                 System.err.println("[감독 서버] 켜지 못했습니다: " + e.getMessage());
             }
         }
@@ -58,6 +62,13 @@ public final class App {
         JFrame first = student != null ? student : admin;
         first.setVisible(true);
         SwingUtilities.invokeLater(() -> setup.showQuestionFileErrors(first));
+        if (serverError != null) {
+            String reason = serverError;
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(first, LiveTab.SERVER_DOWN
+                            + "\n원인: " + reason
+                            + "\n이대로 쓰면 실시간 감독 화면에 좌석·카메라 신호가 들어오지 않습니다.",
+                    "감독 서버", JOptionPane.WARNING_MESSAGE));
+        }
     }
 
     /** Swing 스레드에서 부른다 */
@@ -70,9 +81,19 @@ public final class App {
         return mode == Mode.DEMO;
     }
 
-    /** 수험자 화면에서 연 시험이 진행 중인가 (감독관 전용 실행에서는 항상 false) */
+    /**
+     * 수험자 화면에서 연 시험이 아직 진행 중인가 (감독관 전용 실행에서는 항상 false).
+     * 제출 뒤 완료 화면이 떠 있는 동안도 시험 창이 닫히기 전까지는 진행 중으로 본다
+     * (그 사이 화면 전환·재시작을 허용하면 진행 중인 창을 덮어 버린다).
+     */
     boolean examRunning() {
-        return runner != null && runner.isRunning();
+        return (runner != null && runner.isRunning())
+                || (student != null && student.examWindowOpen());
+    }
+
+    /** 앱을 끄기 직전에 부른다: 진행 중인 응시가 있으면 마지막 상태를 임시 저장한다. */
+    void prepareExit() {
+        if (runner != null) runner.saveNow();
     }
 
     void showStudent() {

@@ -72,6 +72,7 @@ public class MainFrame extends JFrame implements StudentFrame.Host {
                         "프로그램 종료", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
                     return;
                 }
+                app.prepareExit(); // 진행 중이면 마지막 상태를 임시 저장하고 끈다
                 System.exit(0);
             }
         });

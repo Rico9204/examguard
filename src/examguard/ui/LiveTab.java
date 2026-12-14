@@ -82,6 +82,9 @@ final class LiveTab extends JPanel {
     /** 표를 다시 채우는 중 (이때 생기는 선택 변경은 사용자가 고른 것이 아니다) */
     private boolean filling;
 
+    /** 감독 서버(8787)를 켜지 못했을 때 안내. 실시간 감독 신호와 카메라 화면이 들어오지 않는다 */
+    static final String SERVER_DOWN = "감독 서버를 켜지 못했습니다. 이미 켜 둔 프로그램 창이 있으면 모두 닫고, examguard 폴더에서 run.bat으로 다시 실행하세요.";
+
     LiveTab(boolean serverUp) {
         super(new BorderLayout(0, 8));
         this.serverUp = serverUp;
@@ -92,6 +95,13 @@ final class LiveTab extends JPanel {
         north.setOpaque(false);
         north.add(head, BorderLayout.NORTH);
         north.add(sub, BorderLayout.CENTER);
+        if (!serverUp) { // 접힌 [웹캠 설정] 안 문구만으로는 안 보이므로 맨 위에 크게 알린다
+            JLabel down = CbtStyle.label("<html>⚠ " + SERVER_DOWN + "</html>", Font.BOLD, 14, Color.WHITE);
+            down.setOpaque(true);
+            down.setBackground(CbtStyle.WARNING);
+            down.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+            north.add(down, BorderLayout.SOUTH);
+        }
         add(north, BorderLayout.NORTH);
 
         gridBox = box("좌석 배치 (" + LiveSeats.ROOM_SEATS + "석) · 흰 칸은 신호 없음", grid);
@@ -366,7 +376,7 @@ final class LiveTab extends JPanel {
             raisePending = false;
             raise();
         }
-        camStatus.setText(serverUp ? " " : "점수 서버를 켜지 못했습니다. 다른 프로그램이 8787 포트를 쓰고 있을 수 있습니다.");
+        camStatus.setText(serverUp ? " " : SERVER_DOWN);
 
         views = new ArrayList<>(DemoServer.seats().views(now));
         views.sort(Comparator.comparingDouble((LiveSeats.View v) -> v.score().total()).reversed());

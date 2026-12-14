@@ -56,6 +56,8 @@ final class ExamRunner {
     private final Timer signalTimer = new Timer(SIGNAL_CHECK_MS, e -> emitWindow());
 
     private ExamSession current;
+    /** 진행 중인 시험 창 (대화상자 부모용). 끝나면 지운다 */
+    private CbtExamFrame currentFrame;
     private Listener listener;
     /** 마지막으로 보낸 경과 분 (-1 = 아직 안 보냄) */
     private int lastSignalMinute = -1;
@@ -100,8 +102,15 @@ final class ExamRunner {
         l.started(student, paper.getVariants().size());
         CbtExamFrame frame = new CbtExamFrame(session, layer, radius,
                 l::questionChanged, this::finish, this::aborted, this::autosave);
+        currentFrame = frame;
         if (sink != NullSink.INSTANCE) signalTimer.restart(); // 단독 실행이면 타이머도 돌리지 않는다
         return frame;
+    }
+
+    /** 진행 중인 시험이 있으면 지금 상태를 임시 저장한다 (예: 감독관 창을 닫아 앱을 끄기 직전). */
+    void saveNow() {
+        ExamSession session = current;
+        if (session != null && session.isStarted()) autosave(session);
     }
 
     /** 답안을 제출하면 호출된다: 채점, 검사, 저장, 감독 서버에 제출 신호 */
@@ -122,7 +131,7 @@ final class ExamRunner {
             // 결과 저장 실패: 임시 저장(답안)을 남겨 두어 복구할 수 있게 하고 감독관에게 알린다
             autosave(session);
             savedTo = "저장 실패: " + ex.getMessage();
-            JOptionPane.showMessageDialog(null, "응시 결과를 저장하지 못했습니다: " + ex.getMessage()
+            JOptionPane.showMessageDialog(currentFrame, "응시 결과를 저장하지 못했습니다: " + ex.getMessage()
                             + "\n답안은 임시 저장 파일(data/autosave)에 남아 있습니다. 감독관에게 알리세요.",
                     "결과 저장 실패", JOptionPane.ERROR_MESSAGE);
         }
@@ -162,6 +171,7 @@ final class ExamRunner {
     private void stopSignals() {
         signalTimer.stop();
         current = null;
+        currentFrame = null;
     }
 
     /** 좌석 번호 = 응시자 번호 (합의 전 가정. 좌석↔응시번호 매핑표가 정해지면 여기만 바꾼다) */
