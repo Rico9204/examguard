@@ -92,7 +92,7 @@ public final class DemoServer {
             default -> {
                 Path f = DEMO.resolve(path.equals("/") ? "index.html" : path.substring(1)).normalize();
                 String name = f.toString();
-                String type = name.endsWith(".html") ? "text/html; charset=utf-8" : name.endsWith(".mp4") ? "video/mp4" : "application/octet-stream";
+                String type = name.endsWith(".html") ? "text/html; charset=utf-8" : name.endsWith(".js") ? "text/javascript; charset=utf-8" : name.endsWith(".mp4") ? "video/mp4" : "application/octet-stream";
                 if (f.startsWith(DEMO)) file(ex, f, type);
                 else send(ex, 404, "text/plain", new byte[0]);
             }
