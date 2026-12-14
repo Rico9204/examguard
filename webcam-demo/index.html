@@ -55,7 +55,7 @@
 <header>
   <h1>웹캠 실시간 감지</h1>
   <div class="banner">
-    고개 이탈, 손-얼굴 접촉, 자리 이탈, 얼굴 2개 이상을 감지해 좌석 점수에 반영합니다.
+    고개 이탈, 안경테(관자놀이) 만지기, 자리 이탈, 얼굴 2개 이상을 감지해 좌석 점수에 반영합니다.
     점수는 감독관이 먼저 확인할 좌석을 고르는 데 쓰며, 부정행위를 자동으로 판정하지 않습니다.
     카메라 영상은 이 브라우저 안에서만 처리하고 밖으로 보내지 않습니다.
   </div>
@@ -97,14 +97,14 @@
     <div class="badges">
       <span id="badgeBLE" class="badge">실제 BLE 감지</span>
       <span id="badgeGAZE" class="badge">고개 이탈</span>
-      <span id="badgeTOUCH" class="badge">손-얼굴 접촉</span>
+      <span id="badgeTOUCH" class="badge">안경테 만지기</span>
       <span id="badgeSEAT" class="badge">자리 이탈</span>
       <span id="badgeMULTI" class="badge">얼굴 2개 이상</span>
     </div>
     <div class="manual-test" style="margin-top:10px;">
       <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">카메라 없이 신호 넣어 보기</div>
       <button id="manGAZE">고개 이탈 발생</button>
-      <button id="manTOUCH">손-얼굴 접촉 발생</button>
+      <button id="manTOUCH">안경테 만지기 발생</button>
       <button id="manSEAT">자리 이탈 발생</button>
       <button id="manMULTI">얼굴 2개 발생</button>
     </div>
@@ -130,6 +130,7 @@
   </section>
 </main>
 
+<script src="detect.js"></script>
 <script type="module">
 const MP_VERSION = "0.10.14";
 const { FaceLandmarker, HandLandmarker, PoseLandmarker, FilesetResolver } =
@@ -175,6 +176,7 @@ function serverDown(){
 
 // ---- 창(윈도) 집계 ----
 let gazeAwayMs = 0, touchMs = 0, noFaceMs = 0, multiMs = 0;
+let lastTemples = null; // 그리기용: 마지막 프레임의 관자놀이 ROI
 let windowFlags = { GAZE:false, TOUCH:false, SEAT:false, MULTI:false };
 let bleOn = false;
 let currentWindowMs = 60000;
@@ -305,10 +307,6 @@ function faceBBox(lm){
   for (const p of lm){ if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x; if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y; }
   return { minX, minY, maxX, maxY };
 }
-function expandBBox(b, fx, fy){
-  const w = b.maxX-b.minX, h = b.maxY-b.minY;
-  return { minX: b.minX-w*fx, maxX: b.maxX+w*fx, minY: b.minY-h*fy, maxY: b.maxY+h*fy };
-}
 function pointInBBox(x,y,b){ return x>=b.minX && x<=b.maxX && y>=b.minY && y<=b.maxY; }
 function pickPrimaryFaceIndex(faceLandmarks){
   let best=-1, bestArea=-1;
@@ -335,7 +333,7 @@ function shouldersVisible(poseRes){
 function processFrame(faceRes, handRes, bodyThere, dt){
   const faces = faceRes.faceLandmarks || [];
   if (faces.length === 0){
-    noFaceMs = bodyThere ? 0 : noFaceMs + dt; gazeAwayMs = 0;
+    noFaceMs = bodyThere ? 0 : noFaceMs + dt; gazeAwayMs = 0; lastTemples = null;
   } else {
     noFaceMs = 0;
     const idx = pickPrimaryFaceIndex(faces);
@@ -344,20 +342,12 @@ function processFrame(faceRes, handRes, bodyThere, dt){
       const yaw = yawDegFromMatrix(mats[idx].data);
       if (Math.abs(yaw) > TH.gazeDeg) gazeAwayMs += dt; else gazeAwayMs = Math.max(0, gazeAwayMs - dt*2);
     }
+    // 안경테 만지기: 얼굴 전체가 아니라 관자놀이(안경 다리) ROI에 손끝이 들어올 때만 접촉으로 본다.
     const hands = (handRes && handRes.landmarks) || [];
-    if (hands.length){
-      const fb = expandBBox(faceBBox(faces[idx]), 0.35, 0.45);
-      let contact = false;
-      outer: for (const hand of hands){
-        for (const pi of [0,4,8,12,16,20]){
-          const p = hand[pi];
-          if (p && pointInBBox(p.x, p.y, fb)){ contact = true; break outer; }
-        }
-      }
-      touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
-    } else {
-      touchMs = Math.max(0, touchMs - dt*2);
-    }
+    lastTemples = EGDetect.templeRegions(faces[idx]);
+    const contact = hands.length && lastTemples
+      ? EGDetect.templeContact(hands, lastTemples).contact : false;
+    touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
   }
   multiMs = faces.length >= 2 ? multiMs + dt : 0;
 
@@ -379,15 +369,31 @@ function setFlag(key){
 function draw(faces, hands, primaryIdx){
   ctx.clearRect(0,0,canvas.width,canvas.height);
   faces.forEach((lm, i) => {
-    const b = faceBBox(lm);
+    // 사각형 박스 대신 얼굴 윤곽선(FACE_OVAL)을 이어 얼굴 형태 그대로 테두리를 그린다
     ctx.strokeStyle = i === primaryIdx ? "#4ade80" : "#f59e0b";
     ctx.lineWidth = 2;
-    ctx.strokeRect(b.minX*canvas.width, b.minY*canvas.height, (b.maxX-b.minX)*canvas.width, (b.maxY-b.minY)*canvas.height);
+    ctx.beginPath();
+    EGDetect.FACE_OVAL.forEach((pi, k) => {
+      const p = lm[pi]; if (!p) return;
+      const X = p.x*canvas.width, Y = p.y*canvas.height;
+      if (k === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+    });
+    ctx.closePath();
+    ctx.stroke();
   });
   ctx.fillStyle = "#38bdf8";
   hands.forEach(hand => hand.forEach(p => {
     ctx.beginPath(); ctx.arc(p.x*canvas.width, p.y*canvas.height, 3, 0, Math.PI*2); ctx.fill();
   }));
+  // 관자놀이(안경 다리) ROI — 손끝이 이 원 안에 들어오면 "안경테 만지기"로 본다 (튜닝용 표시)
+  if (lastTemples){
+    ctx.strokeStyle = "#f472b6"; ctx.lineWidth = 2;
+    for (const t of lastTemples){
+      ctx.beginPath();
+      ctx.ellipse(t.x*canvas.width, t.y*canvas.height, t.r*canvas.width, t.r*canvas.height, 0, 0, Math.PI*2);
+      ctx.stroke();
+    }
+  }
 }
 
 let loopTimer = null;
