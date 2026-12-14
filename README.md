@@ -80,7 +80,6 @@ JDK 17 이상이 필요합니다(감독 서버 코드가 record·switch 식을 �
 | `run.bat admin` | **감독관 PC**: 감독관 화면만 + 감독 서버 + 웹캠 |
 | `run.bat supervisor` | 감독 서버만 (창 없음): 웹캠 시연 http://localhost:8787/ · 감독관 화면 http://localhost:8787/dashboard |
 | `run.bat linked` | `student`와 같음 (예전 안내용) |
-| `run.bat leak` | 유출 사진 추적 (줄 간격 워터마크) http://localhost:8788/ |
 | `run.bat selftest` | 자체 점검 두 가지 (응시 클라이언트 + 감독 서버) |
 
 > `student`·`admin`은 화면을 나눠 보이기 위한 실행 방식이며, **지금은 한 PC 안에서만 연결됩니다.** 감독 서버는 보안을 위해 `127.0.0.1`(자기 PC)로 들어온 요청만 받으므로, 수험자 PC와 감독관 PC를 실제로 나누려면 서버 주소·인증 설정이 더 필요합니다(향후 과제).
@@ -90,8 +89,9 @@ JDK 17 이상이 필요합니다(감독 서버 코드가 record·switch 식을 �
 - 응시 클라이언트는 판정하지 않습니다. 서버가 꺼져 있어도 시험은 멈추지 않습니다(비동기, 실패 로그 1줄).
 - **여러 좌석 실시간**: 응시자 PC마다 자기 좌석으로 표시됩니다(`LiveSeats`). 웹캠 시연은 페이지에서 고른 좌석으로 가며, 응시자 번호와 같은 번호를 고르면 한 좌석에 합쳐집니다. 90초 넘게 신호가 없으면 빠지고, 답안을 제출한 좌석은 남습니다. 실시간 감독은 시험장 한 곳(40석, `LiveSeats.ROOM_SEATS`)을 가정하며, 1~40 밖의 좌석 번호는 서버가 거절합니다. 웹 감독관 화면(`/dashboard`)의 300명 합성 데이터는 실험용으로 그대로 둡니다.
 - **가정값**: 좌석 = 응시자 번호. 근거와 열린 항목은 `docs/integration-design.md`.
-- 감독 서버 쪽 설계·실험·작업 기록: `docs/suspicion-design.md`, `docs/suspicion-worklog.md`, 실험 결과 `results/`. 합성 실험 재현 `java -cp out examguard.suspicion.Experiments`, 감독관 화면 재생성 `java -cp out examguard.suspicion.Dashboard`.
-- 화면 워터마크가 두 가지입니다: `examguard.display.Watermark`(화면에 식별 코드 텍스트, 캡처 귀속)와 `examguard.suspicion.LineShiftWatermark`(줄 간격 이동, 사진 포렌식). 서로 독립(A안)입니다.
+- 감독 서버 쪽 설계·작업 기록: `docs/suspicion-design.md`, `docs/suspicion-worklog.md`, 실험 결과 `results/`.
+- 화면 워터마크: `examguard.display.Watermark`(화면에 식별 코드 텍스트를 대각선 반투명으로 반복 삽입, 캡처·유출본 귀속). 응시번호 대신 SHA-256 기반 불투명 코드를 찍습니다.
+- 합성 실험(E1~E5)·줄 간격 워터마크 유출 추적(`LineShiftWatermark`·`LeakServer`)·합성 대시보드 생성기(`Experiments`·`Dashboard`·`Simulation`·`BleLocalizer`)는 실제 시험 경로에 쓰이지 않아 메인에서 제외했고, `performance-validation` 브랜치에 보존되어 있습니다.
 
 ## 문제은행 (`questions/*.txt`)
 
@@ -261,7 +261,7 @@ examguard
 ├─ exam          ExamSession (답안, 남은 시간, 문항별 머문 시간 — 화면과 분리)
 ├─ bridge        SuspicionSink(인터페이스) ← NullSink / HttpSuspicionSink, ExamSignal (감독 서버로 보낼 신호)
 ├─ suspicion     감독 서버 (동료 코드 이식): DemoServer, LiveSeats·LiveScore, ExamSignalMessage,
-│                ScoreEngine·SignalType(합성 실험), LineShiftWatermark·LeakServer, Dashboard, Experiments …
+│                ScoreEngine·SignalType·Config·Mathx (라이브 점수). 합성 실험·유출 추적 코드는 performance-validation 브랜치
 └─ ui            App(화면 조립·전환), StudentFrame(수험자 화면), MainFrame(감독관 화면), ExamRunner(시험 진행), ExamSetup(명단·문제 은행), ExamSettings·SettingsTab(시험 설정), ShowcaseTab(소개), LiveTab(실시간 감독), DashboardTab(제출 결과), ScoreView, SeatGrid, CameraView·CameraScorePanel(웹캠 화면), CameraBrowser(카메라 창 실행)
    └─ cbt        CbtExamFrame, OmrRow·OmrBubble(답안 표기란), CalculatorDialog, CbtStyle, WrapLayout
 ```
