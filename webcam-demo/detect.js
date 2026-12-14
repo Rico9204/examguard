@@ -53,6 +53,48 @@
     return null;
   }
 
+  // --- 안경 유무 판정(TOUCH 점수 게이트) ---
+  // 안경테 만지기는 안경이 있을 때만 의심스럽다. 안경이 없으면 관자놀이로 손이 가도 점수에 반영하지 않는다.
+  // 자동 추정: 두 눈·콧대를 덮는 띠 영역의 세로 엣지 비율(안경 윗테가 만드는 가로선 → 엣지 증가)로 추정하고,
+  // 수동 토글로 덮어쓸 수 있게 한다(조명·무테 안경에 약하므로).
+
+  // 안경 샘플링 영역(정규화 사각형): 눈 바깥 꼬리 사이 가로폭, 눈높이 기준 상하 띠. 없으면 null.
+  function eyeBandRect(faceLm, opts) {
+    opts = opts || {};
+    var hk = opts.halfHeight != null ? opts.halfHeight : 0.35; // 눈 간격 대비 반높이
+    var oL = faceLm[IDX.eyeOuterL], oR = faceLm[IDX.eyeOuterR];
+    if (!oL || !oR) return null;
+    var span = dist(oL.x, oL.y, oR.x, oR.y);
+    var cy = (oL.y + oR.y) / 2, hh = span * hk;
+    var clamp = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
+    return {
+      x0: clamp(Math.min(oL.x, oR.x)), x1: clamp(Math.max(oL.x, oR.x)),
+      y0: clamp(cy - hh), y1: clamp(cy + hh)
+    };
+  }
+
+  // 그레이스케일 ROI(행우선 배열, w*h)에서 세로 엣지 비율(0~1). 안경테가 있으면 가로 엣지가 늘어 값이 커진다.
+  function glassesEdgeScore(gray, w, h, gradThresh) {
+    gradThresh = gradThresh != null ? gradThresh : 38;
+    if (!gray || w < 1 || h < 3) return 0;
+    var edge = 0, total = (h - 2) * w;
+    for (var y = 1; y < h - 1; y++) {
+      for (var x = 0; x < w; x++) {
+        var g = Math.abs(gray[(y + 1) * w + x] - gray[(y - 1) * w + x]);
+        if (g > gradThresh) edge++;
+      }
+    }
+    return total > 0 ? edge / total : 0;
+  }
+
+  // 히스테리시스: 켜질 땐 on, 꺼질 땐 off 임계. 그 사이면 이전 상태 유지(깜빡임 방지).
+  function decideGlasses(score, prev, opts) {
+    opts = opts || {};
+    var on = opts.on != null ? opts.on : 0.14;
+    var off = opts.off != null ? opts.off : 0.10;
+    return prev ? score >= off : score >= on;
+  }
+
   // 여러 손의 지정 손끝 중 하나라도 관자놀이 ROI에 들면 접촉. { contact, sides:["L"|"R"...] }.
   function templeContact(hands, temples, tips) {
     tips = tips || TOUCH_TIPS;
@@ -73,7 +115,8 @@
   var api = {
     IDX: IDX, TOUCH_TIPS: TOUCH_TIPS, FACE_OVAL: FACE_OVAL,
     dist: dist, lerp: lerp,
-    templeRegions: templeRegions, templeHit: templeHit, templeContact: templeContact
+    templeRegions: templeRegions, templeHit: templeHit, templeContact: templeContact,
+    eyeBandRect: eyeBandRect, glassesEdgeScore: glassesEdgeScore, decideGlasses: decideGlasses
   };
   root.EGDetect = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -32,6 +32,29 @@ check("ROI 경계 밖(0.06>r) → 비접촉", d.templeContact([hand(8, 0.42, 0.5
 check("손 없음 → 비접촉", d.templeContact([], T).contact === false);
 check("손끝이 추적 안 됨(tip 비지정 좌표 0,0) → 비접촉", d.templeContact([hand(16, 0.36, 0.51)], T).contact === false);
 
+// 안경 유무 판정 ----
+// eyeBandRect: 눈 바깥(33,263) 기준 띠. span=0.20, halfH=0.07 → y0=0.43,y1=0.57,x0=0.4,x1=0.6
+const bandFace = (() => { const lm = []; for (let i = 0; i < 468; i++) lm.push({ x: 0.5, y: 0.5 }); lm[33] = { x: 0.40, y: 0.50 }; lm[263] = { x: 0.60, y: 0.50 }; return lm; })();
+const band = d.eyeBandRect(bandFace);
+check("eyeBandRect x0≈0.40", Math.abs(band.x0 - 0.40) < 1e-9);
+check("eyeBandRect y0≈0.43", Math.abs(band.y0 - 0.43) < 1e-9);
+check("eyeBandRect y1≈0.57", Math.abs(band.y1 - 0.57) < 1e-9);
+check("eyeBandRect 랜드마크 없으면 null", d.eyeBandRect([]) === null);
+
+// glassesEdgeScore: 평탄 ROI → 0, 가로 줄무늬(안경테 모사) → 큰 값
+const flat = new Array(10 * 10).fill(128);
+check("평탄 영역 엣지점수 0", d.glassesEdgeScore(flat, 10, 10) === 0);
+const striped = new Array(10 * 10).fill(0);
+for (let x = 0; x < 10; x++) { striped[4 * 10 + x] = 255; striped[5 * 10 + x] = 255; } // 4,5행만 밝게
+check("가로 줄무늬 엣지점수 > 0.3", d.glassesEdgeScore(striped, 10, 10) > 0.3);
+check("h<3이면 0", d.glassesEdgeScore([1, 2], 2, 1) === 0);
+
+// decideGlasses 히스테리시스 (on=0.14, off=0.10 기본)
+check("점수 높으면 켜짐(prev=false)", d.decideGlasses(0.20, false) === true);
+check("점수 낮으면 꺼짐(prev=true)", d.decideGlasses(0.05, true) === false);
+check("중간값은 이전 유지: false→false", d.decideGlasses(0.12, false) === false);
+check("중간값은 이전 유지: true→true", d.decideGlasses(0.12, true) === true);
+
 // 얼굴 윤곽선 데이터 유효성
 check("FACE_OVAL 링 길이 ≥ 30", Array.isArray(d.FACE_OVAL) && d.FACE_OVAL.length >= 30);
 check("FACE_OVAL 인덱스 0~467 정수", d.FACE_OVAL.every(i => Number.isInteger(i) && i >= 0 && i < 468));

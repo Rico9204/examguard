@@ -108,6 +108,16 @@
       <button id="manSEAT">자리 이탈 발생</button>
       <button id="manMULTI">얼굴 2개 발생</button>
     </div>
+    <div style="margin-top:8px;font-size:12px;color:var(--muted);">
+      안경 착용
+      <select id="glassesSel">
+        <option value="AUTO">자동 감지</option>
+        <option value="ON">착용</option>
+        <option value="OFF">미착용</option>
+      </select>
+      <span id="glassesState">-</span>
+      <div style="margin-top:2px;">안경이 없으면 관자놀이로 손이 가도 "안경테 만지기" 점수에 반영하지 않습니다.</div>
+    </div>
     <div class="timerline">다음 집계까지: <span id="timerText">-</span></div>
     <div id="statusText">[카메라 시작]을 누르면 인식 모델을 불러옵니다. 처음 한 번은 인터넷이 필요합니다.</div>
   </section>
@@ -177,6 +187,11 @@ function serverDown(){
 // ---- 창(윈도) 집계 ----
 let gazeAwayMs = 0, touchMs = 0, noFaceMs = 0, multiMs = 0;
 let lastTemples = null; // 그리기용: 마지막 프레임의 관자놀이 ROI
+let lastBand = null;    // 그리기용: 안경 판정 샘플 영역
+let glassesMode = "AUTO";  // AUTO | ON | OFF (수동 교정)
+let glassesAuto = false;   // 자동 추정 결과(히스테리시스 적용)
+let glassesScoreEMA = 0;   // 엣지 점수 평활
+let glassesPresent = false;// 이번 프레임에 쓰는 최종 안경 유무(모드 반영)
 let windowFlags = { GAZE:false, TOUCH:false, SEAT:false, MULTI:false };
 let bleOn = false;
 let currentWindowMs = 60000;
@@ -209,6 +224,7 @@ setInterval(() => {
 }, 250);
 
 document.getElementById("windowSel").addEventListener("change", e => restartWindowTimer(Number(e.target.value)));
+document.getElementById("glassesSel").addEventListener("change", e => { glassesMode = e.target.value; });
 document.getElementById("btnBle").addEventListener("click", () => {
   bleOn = !bleOn;
   const b = document.getElementById("btnBle");
@@ -267,6 +283,41 @@ const video = document.getElementById("video");
 const canvas = document.getElementById("overlay");
 const ctx = canvas.getContext("2d");
 const statusText = document.getElementById("statusText");
+
+// 안경 유무 자동 추정용: 영상의 눈·콧대 띠 영역만 떼어 그레이스케일로 읽는다
+const glassesCanvas = document.createElement("canvas");
+const glassesCtx = glassesCanvas.getContext("2d", { willReadFrequently: true });
+function sampleGray(rect){
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const x0 = Math.max(0, Math.floor(rect.x0*vw)), y0 = Math.max(0, Math.floor(rect.y0*vh));
+  const x1 = Math.min(vw, Math.ceil(rect.x1*vw)), y1 = Math.min(vh, Math.ceil(rect.y1*vh));
+  const w = x1-x0, h = y1-y0;
+  if (w < 3 || h < 3) return null;
+  glassesCanvas.width = w; glassesCanvas.height = h;
+  glassesCtx.drawImage(video, x0, y0, w, h, 0, 0, w, h);
+  const d = glassesCtx.getImageData(0, 0, w, h).data;
+  const gray = new Uint8ClampedArray(w*h);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = d[p]*0.299 + d[p+1]*0.587 + d[p+2]*0.114;
+  return { gray, w, h };
+}
+// 자동 추정 1프레임: 눈·콧대 띠의 엣지 점수를 평활 → 히스테리시스로 안경 유무 결정
+function estimateGlassesAuto(faceLm){
+  lastBand = EGDetect.eyeBandRect(faceLm);
+  const roi = lastBand ? sampleGray(lastBand) : null;
+  if (roi){
+    const s = EGDetect.glassesEdgeScore(roi.gray, roi.w, roi.h);
+    glassesScoreEMA = glassesScoreEMA*0.8 + s*0.2;
+    glassesAuto = EGDetect.decideGlasses(glassesScoreEMA, glassesAuto);
+  }
+}
+function updateGlassesStatus(){
+  const el = document.getElementById("glassesState");
+  if (!el) return;
+  el.textContent = glassesMode === "AUTO"
+    ? (glassesAuto ? "자동: 안경 있음 → 반영" : "자동: 안경 없음 → 미반영")
+    : glassesMode === "ON" ? "수동: 착용 → 반영" : "수동: 미착용 → 미반영";
+}
 
 let faceLandmarker, handLandmarker, poseLandmarker, running = false;
 let lastFrameTs = 0;
@@ -333,7 +384,7 @@ function shouldersVisible(poseRes){
 function processFrame(faceRes, handRes, bodyThere, dt){
   const faces = faceRes.faceLandmarks || [];
   if (faces.length === 0){
-    noFaceMs = bodyThere ? 0 : noFaceMs + dt; gazeAwayMs = 0; lastTemples = null;
+    noFaceMs = bodyThere ? 0 : noFaceMs + dt; gazeAwayMs = 0; lastTemples = null; lastBand = null;
   } else {
     noFaceMs = 0;
     const idx = pickPrimaryFaceIndex(faces);
@@ -342,13 +393,17 @@ function processFrame(faceRes, handRes, bodyThere, dt){
       const yaw = yawDegFromMatrix(mats[idx].data);
       if (Math.abs(yaw) > TH.gazeDeg) gazeAwayMs += dt; else gazeAwayMs = Math.max(0, gazeAwayMs - dt*2);
     }
-    // 안경테 만지기: 얼굴 전체가 아니라 관자놀이(안경 다리) ROI에 손끝이 들어올 때만 접촉으로 본다.
+    // 안경 유무 추정(자동) → 모드 반영. 안경이 없으면 관자놀이 접촉을 점수에 반영하지 않는다.
+    estimateGlassesAuto(faces[idx]);
+    glassesPresent = glassesMode === "ON" ? true : glassesMode === "OFF" ? false : glassesAuto;
+    // 안경테 만지기: 얼굴 전체가 아니라 관자놀이(안경 다리) ROI에 손끝이 들어올 때만, 그리고 안경이 있을 때만 접촉으로 본다.
     const hands = (handRes && handRes.landmarks) || [];
     lastTemples = EGDetect.templeRegions(faces[idx]);
-    const contact = hands.length && lastTemples
+    const contact = glassesPresent && hands.length && lastTemples
       ? EGDetect.templeContact(hands, lastTemples).contact : false;
     touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
   }
+  updateGlassesStatus();
   multiMs = faces.length >= 2 ? multiMs + dt : 0;
 
   if (noFaceMs >= TH.seatSustainMs) setFlag("SEAT");
@@ -385,14 +440,24 @@ function draw(faces, hands, primaryIdx){
   hands.forEach(hand => hand.forEach(p => {
     ctx.beginPath(); ctx.arc(p.x*canvas.width, p.y*canvas.height, 3, 0, Math.PI*2); ctx.fill();
   }));
-  // 관자놀이(안경 다리) ROI — 손끝이 이 원 안에 들어오면 "안경테 만지기"로 본다 (튜닝용 표시)
+  // 안경 판정 샘플 영역(눈·콧대 띠) — 튜닝용 옅은 표시
+  if (lastBand){
+    ctx.strokeStyle = "rgba(148,163,184,0.5)"; ctx.lineWidth = 1;
+    ctx.strokeRect(lastBand.x0*canvas.width, lastBand.y0*canvas.height,
+      (lastBand.x1-lastBand.x0)*canvas.width, (lastBand.y1-lastBand.y0)*canvas.height);
+  }
+  // 관자놀이(안경 다리) ROI — 손끝이 들어오면 "안경테 만지기". 안경이 있을 때만 점수에 반영하므로
+  // 안경 있음=분홍(반영), 안경 없음=회색 점선(미반영)으로 구분해 보여 준다.
   if (lastTemples){
-    ctx.strokeStyle = "#f472b6"; ctx.lineWidth = 2;
+    ctx.lineWidth = 2;
+    if (glassesPresent){ ctx.strokeStyle = "#f472b6"; ctx.setLineDash([]); }
+    else { ctx.strokeStyle = "#94a3b8"; ctx.setLineDash([5,4]); }
     for (const t of lastTemples){
       ctx.beginPath();
       ctx.ellipse(t.x*canvas.width, t.y*canvas.height, t.r*canvas.width, t.r*canvas.height, 0, 0, Math.PI*2);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
   }
 }
 
