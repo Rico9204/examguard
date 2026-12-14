@@ -56,6 +56,8 @@ final class ExamRunner {
     private final Timer signalTimer = new Timer(SIGNAL_CHECK_MS, e -> emitWindow());
 
     private ExamSession current;
+    /** 진행 중인 시험 창 (대화상자 부모용). 끝나면 지운다 */
+    private CbtExamFrame currentFrame;
     private Listener listener;
     /** 마지막으로 보낸 경과 분 (-1 = 아직 안 보냄) */
     private int lastSignalMinute = -1;
@@ -73,6 +75,7 @@ final class ExamRunner {
     /**
      * 시험 창을 만든다 (아직 보이지 않음: 부른 쪽이 배치한 뒤 setVisible).
      * 제출하지 않은 기록이 있으면 이어서 응시할지 parent 위에 묻는다.
+     * 그 물음을 Esc·X로 닫으면 기록을 지우지 않고 null을 돌려준다 (시험을 열지 않음).
      */
     CbtExamFrame open(Component parent, Student student, ProtectionLayer layer, int radius, boolean keyboard,
                       Listener l) {
@@ -89,7 +92,8 @@ final class ExamRunner {
                     student, saved.answers.size(), saved.elapsedSeconds / 60, saved.elapsedSeconds % 60),
                     "이어서 응시", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (ok == JOptionPane.YES_OPTION) session.restore(saved.answers, saved.elapsedSeconds, saved.timeSpentMs);
-            else autoSave.delete(student.getStudentNo());
+            else if (ok == JOptionPane.NO_OPTION) autoSave.delete(student.getStudentNo());
+            else return null; // 창을 닫음: 실수일 수 있으므로 기록을 지우지 않고 취소
         }
 
         listener = l;
@@ -98,12 +102,20 @@ final class ExamRunner {
         l.started(student, paper.getVariants().size());
         CbtExamFrame frame = new CbtExamFrame(session, layer, radius,
                 l::questionChanged, this::finish, this::aborted, this::autosave);
+        currentFrame = frame;
         if (sink != NullSink.INSTANCE) signalTimer.restart(); // 단독 실행이면 타이머도 돌리지 않는다
         return frame;
     }
 
+    /** 진행 중인 시험이 있으면 지금 상태를 임시 저장한다 (예: 감독관 창을 닫아 앱을 끄기 직전). */
+    void saveNow() {
+        ExamSession session = current;
+        if (session != null && session.isStarted()) autosave(session);
+    }
+
     /** 답안을 제출하면 호출된다: 채점, 검사, 저장, 감독 서버에 제출 신호 */
     private void finish(ExamSession session) {
+        if (listener == null) return; // 이미 끝난 시험 (중복 호출)
         ExamPaper paper = session.getPaper();
         int score = paper.grade(session.getAnswers());
         long[] times = session.getTimeSpentMs();
@@ -111,13 +123,17 @@ final class ExamRunner {
                 session.isKeyboardMode());
         SessionResult result = new SessionResult(paper, session.getAnswers(), score,
                 flags, times, session.isKeyboardMode(), session.getStartedAt(), System.currentTimeMillis());
-        autoSave.delete(paper.getStudent().getStudentNo());
-
         String savedTo;
         try {
             savedTo = repository.save(result).toString();
+            autoSave.delete(paper.getStudent().getStudentNo()); // 결과가 안전하게 저장된 뒤에만 임시 저장을 지운다
         } catch (IOException ex) {
+            // 결과 저장 실패: 임시 저장(답안)을 남겨 두어 복구할 수 있게 하고 감독관에게 알린다
+            autosave(session);
             savedTo = "저장 실패: " + ex.getMessage();
+            JOptionPane.showMessageDialog(currentFrame, "응시 결과를 저장하지 못했습니다: " + ex.getMessage()
+                            + "\n답안은 임시 저장 파일(data/autosave)에 남아 있습니다. 감독관에게 알리세요.",
+                    "결과 저장 실패", JOptionPane.ERROR_MESSAGE);
         }
         stopSignals();
         sink.emit(ExamSignal.submitted(seatOf(session), elapsedMinute(session), result));
@@ -127,6 +143,7 @@ final class ExamRunner {
     }
 
     private void aborted() {
+        if (listener == null) return; // 이미 제출된 시험 (중단 확인 중에 시간이 끝난 경우)
         stopSignals();
         Listener l = listener;
         listener = null;
@@ -154,6 +171,7 @@ final class ExamRunner {
     private void stopSignals() {
         signalTimer.stop();
         current = null;
+        currentFrame = null;
     }
 
     /** 좌석 번호 = 응시자 번호 (합의 전 가정. 좌석↔응시번호 매핑표가 정해지면 여기만 바꾼다) */

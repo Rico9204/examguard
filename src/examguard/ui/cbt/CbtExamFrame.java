@@ -77,6 +77,8 @@ public class CbtExamFrame extends JFrame {
     private int current;
     private boolean warned;
     private boolean finished;
+    /** 제출 완료 화면을 보여 주는 시간. 지나면 시험 창이 스스로 닫힌다 ([창 닫기]로 바로 닫을 수도 있음) */
+    private static final int DONE_SCREEN_MS = 3_000;
 
     public CbtExamFrame(ExamSession session, ProtectionLayer layer, int radius,
                         IntConsumer onQuestionChanged, Consumer<ExamSession> onSubmit, Runnable onAbort,
@@ -502,9 +504,10 @@ public class CbtExamFrame extends JFrame {
         }
         if (JOptionPane.showConfirmDialog(this, msg.toString(), "답안 제출",
                 JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) return;
+        if (finished) return; // 확인 중에 시간이 끝나 이미 자동 제출됨
         if (JOptionPane.showConfirmDialog(this, "제출한 뒤에는 답안을 고칠 수 없습니다.\n정말 제출할까요?", "최종 확인",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
-        submitNow(false);
+        submitNow(false); // 확인 중에 시간이 끝나 자동 제출됐으면 submitNow가 아무것도 하지 않는다
     }
 
     private void submitNow(boolean timeUp) {
@@ -516,11 +519,17 @@ public class CbtExamFrame extends JFrame {
         if (calculator != null) calculator.dispose();
         for (OmrRow r : rows) r.setInputEnabled(false);
         examPanel.clear();
-        onSubmit.accept(session);
+        onSubmit.accept(session); // 채점·저장은 바로 한다
         doneDetail.setText("<html><div style='text-align:center'>"
                 + (timeUp ? "시험 시간이 끝나 답안이 자동으로 제출되었습니다.<br>" : "")
-                + "표기한 문제 " + session.getAnsweredCount() + " / " + session.getQuestionCount() + "</div></html>");
+                + "표기한 문제 " + session.getAnsweredCount() + " / " + session.getQuestionCount()
+                + "<br><br>잠시 후 처음 화면으로 돌아갑니다.</div></html>");
         cards.show(root, "done");
+        toFront();
+        // 완료 화면을 잠깐 보여 준 뒤 창을 닫는다. 닫힌 창이 쌓이지 않고, 입장 화면 복귀는 창이 닫힐 때 한다
+        Timer close = new Timer(DONE_SCREEN_MS, e -> dispose());
+        close.setRepeats(false);
+        close.start();
     }
 
     private void requestClose() {
@@ -532,6 +541,10 @@ public class CbtExamFrame extends JFrame {
                 "시험을 중단하고 창을 닫을까요? (감독관 전용)\n답안은 제출되지 않고 저장됩니다. 같은 응시자로 다시 열면 이어서 응시할 수 있습니다.",
                 "시험 중단", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) return;
+        if (finished) { // 확인 창이 떠 있는 동안 시간이 끝나 이미 자동 제출됨: 중단하지 않고 창만 닫는다
+            dispose();
+            return;
+        }
         finished = true;
         clock.stop();
         autosaveTimer.stop();
