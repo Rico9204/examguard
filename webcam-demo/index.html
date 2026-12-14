@@ -332,32 +332,53 @@ function shouldersVisible(poseRes){
   return !!lm && [11,12].some(i => lm[i].visibility > 0.5 && pointInBBox(lm[i].x, lm[i].y, { minX:0, minY:0, maxX:1, maxY:1 }));
 }
 
-function processFrame(faceRes, handRes, bodyThere, dt){
+// 손으로 얼굴을 가리거나 안경테를 만지면 얼굴 인식이 끊기는 일이 많다(얼굴 모델이 얼굴을 놓침).
+// 그때는 자세 모델의 머리 점(코·눈·귀·입, 0~10번)으로 머리 영역을 잡고, 그것도 없으면 마지막으로 본 머리 영역을 잠깐(HEAD_HOLD_MS) 쓴다.
+const HEAD_HOLD_MS = 3000;
+let lastHead = null, lastHeadAt = -Infinity;
+function headFromPose(poseRes){
+  const lm = poseRes && poseRes.landmarks && poseRes.landmarks[0];
+  if (!lm) return null;
+  const pts = lm.slice(0, 11).filter(p => p.visibility > 0.5);
+  if (pts.length < 3) return null;
+  const b = faceBBox(pts), w = Math.max(b.maxX-b.minX, 0.04), h = Math.max(b.maxY-b.minY, w*0.6);
+  // 머리 점은 눈~입 높이에만 있으므로 이마·턱까지 늘려 얼굴 상자 크기로 맞춘다
+  return { minX: b.minX - w*0.1, maxX: b.maxX + w*0.1, minY: b.minY - h*1.2, maxY: b.maxY + h*1.0 };
+}
+function handTouches(hands, head){
+  const zone = expandBBox(head, 0.35, 0.45);
+  for (const hand of hands)
+    for (const pi of [0,4,8,12,16,20]){ const p = hand[pi]; if (p && pointInBBox(p.x, p.y, zone)) return true; }
+  return false;
+}
+let touchZone = null; // 화면에 그릴 접촉 판정 영역 (얼굴을 놓쳤을 때만)
+
+function processFrame(faceRes, handRes, bodyThere, dt, poseRes){
   const faces = faceRes.faceLandmarks || [];
+  const hands = (handRes && handRes.landmarks) || [];
+  const now = performance.now();
+  touchZone = null;
   if (faces.length === 0){
-    noFaceMs = bodyThere ? 0 : noFaceMs + dt; gazeAwayMs = 0;
+    let head = headFromPose(poseRes), from = "pose";
+    if (head){ lastHead = head; lastHeadAt = now; }
+    else if (hands.length && now - lastHeadAt < HEAD_HOLD_MS){ head = lastHead; from = "memory"; }
+    const contact = !!head && hands.length > 0 && handTouches(hands, head);
+    if (contact){ lastHeadAt = now; touchZone = { box: expandBBox(head, 0.35, 0.45), from }; } // 손이 머리에 있는 동안은 기억을 이어 간다
+    touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
+    // 손이 얼굴을 가린 것이면 사람은 자리에 있다 (자리 이탈로 잘못 잡지 않게)
+    noFaceMs = (bodyThere || contact) ? 0 : noFaceMs + dt; gazeAwayMs = 0;
   } else {
     noFaceMs = 0;
     const idx = pickPrimaryFaceIndex(faces);
+    lastHead = faceBBox(faces[idx]); lastHeadAt = now;
     const mats = faceRes.facialTransformationMatrixes;
     if (mats && mats[idx]){
       const yaw = yawDegFromMatrix(mats[idx].data);
       if (Math.abs(yaw) > TH.gazeDeg) gazeAwayMs += dt; else gazeAwayMs = Math.max(0, gazeAwayMs - dt*2);
     }
-    const hands = (handRes && handRes.landmarks) || [];
-    if (hands.length){
-      const fb = expandBBox(faceBBox(faces[idx]), 0.35, 0.45);
-      let contact = false;
-      outer: for (const hand of hands){
-        for (const pi of [0,4,8,12,16,20]){
-          const p = hand[pi];
-          if (p && pointInBBox(p.x, p.y, fb)){ contact = true; break outer; }
-        }
-      }
-      touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
-    } else {
-      touchMs = Math.max(0, touchMs - dt*2);
-    }
+    const contact = hands.length > 0 && handTouches(hands, faceBBox(faces[idx]));
+    if (contact) touchZone = { box: expandBBox(faceBBox(faces[idx]), 0.35, 0.45), from: "face" };
+    touchMs = contact ? touchMs + dt : Math.max(0, touchMs - dt*2);
   }
   multiMs = faces.length >= 2 ? multiMs + dt : 0;
 
@@ -384,6 +405,13 @@ function draw(faces, hands, primaryIdx){
     ctx.lineWidth = 2;
     ctx.strokeRect(b.minX*canvas.width, b.minY*canvas.height, (b.maxX-b.minX)*canvas.width, (b.maxY-b.minY)*canvas.height);
   });
+  // 손이 얼굴(머리) 영역에 닿은 프레임: 접촉 판정 영역을 빨간 점선으로 (얼굴을 놓쳐 자세·기억으로 잡은 경우 포함)
+  if (touchZone){
+    const b = touchZone.box;
+    ctx.save(); ctx.setLineDash([8, 6]); ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 3;
+    ctx.strokeRect(b.minX*canvas.width, b.minY*canvas.height, (b.maxX-b.minX)*canvas.width, (b.maxY-b.minY)*canvas.height);
+    ctx.restore();
+  }
   ctx.fillStyle = "#38bdf8";
   hands.forEach(hand => hand.forEach(p => {
     ctx.beginPath(); ctx.arc(p.x*canvas.width, p.y*canvas.height, 3, 0, Math.PI*2); ctx.fill();
@@ -400,8 +428,9 @@ async function loop(){
     const faceRes = faceLandmarker.detectForVideo(video, now);
     const handRes = handLandmarker.detectForVideo(video, now);
     // 자세 모델은 얼굴을 놓친 프레임에서만 돌린다
-    const bodyThere = faceRes.faceLandmarks.length > 0 || shouldersVisible(poseLandmarker.detectForVideo(video, now));
-    processFrame(faceRes, handRes, bodyThere, dt);
+    const poseRes = faceRes.faceLandmarks.length > 0 ? null : poseLandmarker.detectForVideo(video, now);
+    const bodyThere = faceRes.faceLandmarks.length > 0 || shouldersVisible(poseRes);
+    processFrame(faceRes, handRes, bodyThere, dt, poseRes);
   } catch (e) { /* 모델 추론 중 일시 오류는 다음 프레임에서 재시도 */ }
   if (SENSOR) pushFrame();
   // requestAnimationFrame으로 돌리면 인식이 매 프레임 메인 스레드를 다 차지해 화면 전송이 밀리고(초당 1장),
