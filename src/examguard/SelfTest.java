@@ -57,12 +57,6 @@ public class SelfTest {
         System.out.println("\n== 3. 옆자리 시험지 비교 (지금 문제은행, 40명) ==");
         neighborCheck(roster);
 
-        // 보정 도구: 시간이 모두 같으면 σ=0이라 기준 = 그 시간, 퍼질수록 기준이 내려가야 함
-        double same = examguard.analysis.TimeCalibration.threshold(new double[]{60, 60, 60});
-        double spread = examguard.analysis.TimeCalibration.threshold(new double[]{30, 60, 120});
-        if (Math.abs(same - 60) > 1e-9 || !(spread < 30)) {
-            throw new AssertionError("TimeCalibration 기준 계산 오류 (" + same + ", " + spread + ")");
-        }
 
         System.out.println("\n== 4. 부분 표시 비교: 원 밖에 남은 글자 세부 정보 (보호 없음 화면과의 고주파 상관, 0=정보 없음) ==");
         QuestionVariant sampleQuestion = byId(gen.generate(roster.get(0)), "Q3");

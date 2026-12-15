@@ -119,8 +119,7 @@ final class ExamRunner {
         ExamPaper paper = session.getPaper();
         int score = paper.grade(session.getAnswers());
         long[] times = session.getTimeSpentMs();
-        List<String> flags = ReviewAdvisor.advise(paper, session.getAnswers(), times,
-                session.isKeyboardMode());
+        List<String> flags = ReviewAdvisor.advise(session.isKeyboardMode());
         SessionResult result = new SessionResult(paper, session.getAnswers(), score,
                 flags, times, session.isKeyboardMode(), session.getStartedAt(), System.currentTimeMillis());
         String savedTo;

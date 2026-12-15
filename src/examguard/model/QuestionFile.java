@@ -23,7 +23,6 @@ import java.util.Map;
  * 영역: 수리
  * 유형: 숫자                  숫자 | 객관식
  * 배점: 15
- * 예상시간: 60               (선택, 초. 기본 60)
  * 문제: 한 반 학생 31명이 6명씩 조를 이룰 때,
  *   조에 들어가지 못하는 학생 수를 구하시오.     ← 키가 없는 줄은 앞 줄에 이어 붙음(공백 하나)
  * 정답: 1                    (숫자 유형) 정수
@@ -41,7 +40,7 @@ import java.util.Map;
  * 틀린 곳은 모두 모아 "파일:줄 — 내용"으로 알려 준다({@link Errors}).
  */
 public final class QuestionFile {
-    /** 정답식·조건은 없앤 키지만, 예전 파일에서 알아보고 안내하려고 키로 남겨 둔다 */
+    /** 정답식·조건·예상시간은 없앤 키지만, 예전 파일에서 알아보고 안내하거나 무시하려고 키로 남겨 둔다 */
     private static final List<String> KEYS = Arrays.asList(
             "영역", "유형", "배점", "예상시간", "문제", "정답식", "조건", "정답", "오답",
             "영역별 문항 수", "시험 시간", "만점");
@@ -226,13 +225,7 @@ public final class QuestionFile {
         if (pointsText != null && (points == null || points == 0)) {
             errors.add(at(file, b.lineOf.get("배점"), "배점은 1 이상의 정수여야 합니다: " + pointsText));
         }
-        Integer seconds = 60;
-        if (b.one("예상시간") != null) {
-            seconds = positiveOrZero(b.one("예상시간"));
-            if (seconds == null || seconds == 0) {
-                errors.add(at(file, b.lineOf.get("예상시간"), "예상시간은 1 이상의 정수(초)여야 합니다: " + b.one("예상시간")));
-            }
-        }
+        // "예상시간:"은 너무 빠른 정답 판정과 함께 2026-12-15에 없앴다. 예전 파일에 남아 있어도 읽고 무시한다
 
         // 예전 숫자 변수 문법 ({{a:21-39}}, 정답식, 조건)은 2026-12-14에 없앴다: 문제는 은행에서 응시자마다 다르게 뽑는다
         if (text != null && text.contains("{{")) {
@@ -278,7 +271,7 @@ public final class QuestionFile {
         }
 
         if (q == null || errors.size() != before) return;
-        q.withCategory(category).withExpectedSeconds(seconds);
+        q.withCategory(category);
         result.questions.add(q);
     }
 
