@@ -32,7 +32,7 @@ public final class ScoreEngine {
 
     public void setGlasses(int s, boolean seen) { glasses[s] = seen; }
 
-    /** x∈[0,1]: 이번 1분 창에서 신호가 잡혔다는 증거의 세기(웹캠은 0/1, BLE는 좌석 사후확률). */
+    /** x∈[0,1]: 이번 1분 창에서 신호가 잡혔다는 증거의 세기(웹캠은 0/1). */
     public void observe(int s, SignalType ty, int t, double x) {
         int k = ty.ordinal();
         if (!cfg.enabled[k]) return;

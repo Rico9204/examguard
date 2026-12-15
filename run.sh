@@ -4,7 +4,7 @@
 #   ./run.sh student      수험자 PC: 수험자 화면만 (감독관 PC 서버로 신호 전송)
 #   ./run.sh admin        감독관 PC: 감독관 화면만 + 감독 서버 + 웹캠
 #   ./run.sh linked       student와 같음 (예전 안내용)
-#   ./run.sh supervisor   감독 서버만 (창 없음): 웹캠 시연 http://localhost:8787/  감독관 화면 /dashboard
+#   ./run.sh supervisor   감독 서버만 (창 없음): 웹캠 시연 http://localhost:8787/
 #   ./run.sh selftest     자체 점검 (응시 클라이언트 + 감독 서버)
 cd "$(dirname "$0")" || exit 1
 rm -rf out && mkdir -p out

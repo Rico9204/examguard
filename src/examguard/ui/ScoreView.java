@@ -21,7 +21,7 @@ import java.util.Locale;
 
 /** 좌석 하나의 점수 구성(총점·신호별 막대·근거 사건). 감독관 탭과 웹캠 탭이 같이 쓴다. 판정이 아니라 확인 순위용 값. */
 final class ScoreView extends JPanel {
-    // 감독관 화면(dashboard.html)과 같은 구간 색
+    // 점수 구간 색 (LiveScore.band와 같은 구간)
     static final Color OK = new Color(230, 233, 239), NOTE = new Color(255, 217, 138),
             REVIEW = new Color(255, 154, 77), FIRST = new Color(214, 52, 43);
 

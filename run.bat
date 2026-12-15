@@ -6,7 +6,7 @@ rem   run.bat              demo: student screen first, a button switches to the 
 rem   run.bat student      student PC: student screen only (sends signals to the supervisor PC server)
 rem   run.bat admin        supervisor PC: supervisor screen only + built-in server + webcam
 rem   run.bat linked       same as student (kept for old notes)
-rem   run.bat supervisor   supervisor server only (no window): webcam demo http://localhost:8787/  dashboard http://localhost:8787/dashboard
+rem   run.bat supervisor   supervisor server only (no window): webcam demo http://localhost:8787/
 rem   run.bat selftest     self tests (exam client + supervisor)
 cd /d "%~dp0"
 
