@@ -283,7 +283,7 @@ public class SelfTest {
             }
             if (eq) same++;
         }
-        System.out.printf("시연/기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항 순서·문장·보기 순서·정답)%n", same, roster.size());
+        System.out.printf("시연/기본문제.txt와 코드 시연 문제의 시험지가 같은 학생: %d / %d (문항 순서·문장·보기·정답)%n", same, roster.size());
 
         String bad = "[X1]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: {{a:1-9}} 나누기 3\n정답식: a / 3\n"
                 + "[X2]\n영역: 수리\n유형: 숫자\n배점: 10\n문제: 7 나누기 2\n정답: 3.5\n"

@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/** 한 학생에게 배부되는 개인화 시험지 (문항·문항 순서·보기 순서가 학생마다 다르다). */
+/** 한 학생에게 배부되는 개인화 시험지 (문항 순서가 학생마다 다르다. 문항과 보기 순서는 모두 같다). */
 public class ExamPaper {
     public static final String[] CIRCLED = {"①", "②", "③", "④", "⑤", "⑥"};
 
