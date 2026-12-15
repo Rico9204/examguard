@@ -8,7 +8,6 @@ public abstract class Question {
     private final String template;
     private final int points;
     private String category = "";
-    private int expectedSeconds = 60;
 
     protected Question(String id, String template, int points) {
         this.id = id;
@@ -27,14 +26,6 @@ public abstract class Question {
     /** 문제 은행에 넣을 때 이어서 쓸 수 있도록 자기 자신을 돌려준다. */
     public Question withCategory(String category) {
         this.category = category == null ? "" : category;
-        return this;
-    }
-
-    /** 보통 수험자가 푸는 데 걸리는 시간(초). "너무 빨리 맞힌 문제"를 찾는 기준이 된다. */
-    public int getExpectedSeconds() { return expectedSeconds; }
-
-    public Question withExpectedSeconds(int seconds) {
-        this.expectedSeconds = seconds;
         return this;
     }
 

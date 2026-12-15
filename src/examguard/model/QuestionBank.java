@@ -117,35 +117,30 @@ public class QuestionBank {
                 "한 반 학생 31명이 6명씩 조를 이룰 때, "
                 + "조에 들어가지 못하는 학생 수를 구하시오.",
                 15, 1)
-                .withExpectedSeconds(60)
                 .withCategory("수리"));
 
         bank.add(new NumericQuestion("Q2",
                 "정가 36,000원인 운동화를 25% 할인받아 샀다. "
                 + "실제로 지불한 금액은 몇 원인지 답하시오.",
                 20, 27000)
-                .withExpectedSeconds(90)
                 .withCategory("수리"));
 
         bank.add(new MultipleChoiceQuestion("Q3",
                 "다음 중 자바에서 한 클래스가 여러 타입의 역할을 "
                 + "동시에 갖도록 할 때 쓰는 것을 고르시오.",
                 15, "interface", "static", "final", "transient")
-                .withExpectedSeconds(30)
                 .withCategory("자바"));
 
         bank.add(new MultipleChoiceQuestion("Q4",
                 "부모 클래스의 메서드를 자식 클래스에서 "
                 + "다시 정의하는 것을 무엇이라 하는가?",
                 15, "오버라이딩", "오버로딩", "캡슐화", "직렬화")
-                .withExpectedSeconds(30)
                 .withCategory("자바"));
 
         bank.add(new NumericQuestion("Q5",
                 "int[] arr = new int[20]; 일 때, "
                 + "마지막 원소의 인덱스는 얼마인가?",
                 15, 19)
-                .withExpectedSeconds(40)
                 .withCategory("자바"));
 
         // 정보처리산업기사 필기 운영체제 단원에서 자주 나오는 개념(HRN 스케줄링)을
@@ -158,8 +153,7 @@ public class QuestionBank {
                 "(대기 시간 + 서비스 시간) / 대기 시간",
                 "서비스 시간 / (대기 시간 + 서비스 시간)",
                 "(대기 시간 - 서비스 시간) / 서비스 시간")
-                .withCategory("운영체제")
-                .withExpectedSeconds(40));
+                .withCategory("운영체제"));
 
         return bank;
     }

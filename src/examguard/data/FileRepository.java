@@ -16,7 +16,7 @@ import java.util.List;
  * 결과를 폴더에 평문 파일로 저장한다. 한 번 제출하면 두 파일이 생긴다 (이름 앞부분: 학번_제출시각).
  * <ul>
  *   <li>{@code _summary.txt}: 사람이 읽는 요약 (점수, 확인 권장 항목)</li>
- *   <li>{@code _answers.csv}: 문항별 답·정오·머문 시간 — TimeCalibration이 읽는다</li>
+ *   <li>{@code _answers.csv}: 문항별 답·정오·머문 시간</li>
  * </ul>
  * 프로토타입이라 암호화·익명화는 하지 않는다 (README "알려진 한계" 참고).
  */
