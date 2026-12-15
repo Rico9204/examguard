@@ -14,8 +14,8 @@ public final class LiveScore {
         GAZE("고개 이탈(시선)", SignalType.GAZE.p1, SignalType.GAZE.p0, 4, true, "ScoreEngine.GAZE 값"),
         TOUCH("손-얼굴 접촉", SignalType.TEMPLE.p1, SignalType.TEMPLE.p0, 7, true, "ScoreEngine.TEMPLE 값, 상한 상향"),
         SEAT("자리 이탈(얼굴·어깨 없음)", 0.15, 0.02, 6, true, "가정값(미검증)"),
-        MULTI("얼굴 2개 이상 감지", 0.08, 0.003, 6, true, "가정값(미검증)"),
-        BLE("BLE 글래스 광고", SignalType.BLE.p1, SignalType.BLE.p0, 6, false, "ScoreEngine.BLE 값, 반복 가중 없음");
+        MULTI("얼굴 2개 이상 감지", 0.08, 0.003, 6, true, "가정값(미검증)");
+        // BLE 글래스 광고 신호는 2026-12-15에 제거 (예전 페이지가 BLE=1을 보내도 무시된다)
         // examguard 응시 클라이언트(POST /exam-signal)는 점수 신호 없이 좌석 유지·참고 사항·제출만 보낸다.
         // (궤적 신호 SWEEP는 2026-12-13, 정답 일치 신호 COPY는 2026-12-14에 제거. 예전 클라이언트가 보내도 무시된다)
 

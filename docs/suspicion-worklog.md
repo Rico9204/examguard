@@ -2,6 +2,8 @@
 
 > **이 저장소로 옮김 (2026-12-11)**: 원래 `Gomgyeong03/examguard-suspicion`의 문서입니다. 패키지는 `kr.examguard.suspicion` → `examguard.suspicion`, `Watermark` → `LineShiftWatermark`, Maven 리소스(`src/main/resources/*.html`) → `src/examguard/suspicion/*.html`로 바뀌었습니다. 실행은 `run.bat supervisor` / `run.bat leak` / `run.bat selftest`(README "감독 서버와 연동"). 아래 본문의 경로·명령은 옮기기 전 기준입니다.
 
+> **BLE 탐지 제거 (2026-12-15)**: 아래의 BLE 신호(`ble_scan.py`, `/ble`, `SignalType.BLE`, `BleLocalizer`)는 모두 제거되었습니다. 이 문서는 당시 기록입니다.
+
 ## 1. 한눈에 보기
 
 | 구분 | 내용 |

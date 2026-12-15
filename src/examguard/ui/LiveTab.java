@@ -245,7 +245,7 @@ final class LiveTab extends JPanel {
         JPanel manual = new JPanel(new GridLayout(0, 3, 6, 6));
         manual.setOpaque(false);
         for (LiveScore.Signal s : new LiveScore.Signal[]{LiveScore.Signal.GAZE, LiveScore.Signal.TOUCH, LiveScore.Signal.SEAT,
-                LiveScore.Signal.MULTI, LiveScore.Signal.BLE}) {
+                LiveScore.Signal.MULTI}) {
             JButton b = small(manualLabel(s), CbtStyle.NAVY, Color.WHITE);
             b.addActionListener(e -> press(s));
             manual.add(b);
@@ -295,7 +295,6 @@ final class LiveTab extends JPanel {
             case TOUCH -> "손-얼굴 접촉";
             case SEAT -> "자리 이탈";
             case MULTI -> "얼굴 2개";
-            default -> "BLE 글래스";
         };
     }
 

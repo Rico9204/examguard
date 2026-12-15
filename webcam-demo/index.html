@@ -24,7 +24,6 @@
   button, select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;}
   button:disabled{opacity:.4;cursor:not-allowed;}
   button.primary{background:#0ea5e9;border-color:#0ea5e9;color:#04202b;font-weight:600;}
-  #btnBle.on{background:var(--warn);border-color:var(--warn);color:#2a1a02;font-weight:600;}
   .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
   .badge{padding:5px 10px;border-radius:999px;background:var(--panel2);color:var(--muted);font-size:12px;border:1px solid var(--line);}
   .badge.on{background:var(--bad);color:#fff;border-color:var(--bad);}
@@ -81,7 +80,6 @@
         <option value="15000">집계 간격: 15초 (시연)</option>
         <option value="5000">집계 간격: 5초 (시연)</option>
       </select>
-      <button id="btnBle">모의 BLE 글래스 광고: 꺼짐</button>
       <button id="btnReset">점수 초기화</button>
     </div>
     <div class="controls">
@@ -89,13 +87,7 @@
       <span id="seatInfo" style="font-size:12px;color:var(--muted);"></span>
       <a href="/dashboard" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);">감독관 화면 열기</a>
     </div>
-    <div class="controls">
-      <select id="bleTarget" aria-label="실제 BLE 대상 기기" style="max-width:100%;"><option value="">실제 BLE 대상: 선택 안 함</option></select>
-      <label style="font-size:12px;color:var(--muted);">신호 세기 <input type="number" id="bleMinRssi" value="-75" min="-100" max="-30" style="width:60px;" /> dBm 이상</label>
-      <span id="bleStatus" style="font-size:12px;color:var(--muted);">실제 BLE: ble_scan.py를 실행해야 쓸 수 있습니다</span>
-    </div>
     <div class="badges">
-      <span id="badgeBLE" class="badge">실제 BLE 감지</span>
       <span id="badgeGAZE" class="badge">고개 이탈</span>
       <span id="badgeTOUCH" class="badge">안경테 만지기</span>
       <span id="badgeSEAT" class="badge">자리 이탈</span>
@@ -193,22 +185,21 @@ let glassesAuto = false;   // 자동 추정 결과(히스테리시스 적용)
 let glassesScoreEMA = 0;   // 엣지 점수 평활
 let glassesPresent = false;// 이번 프레임에 쓰는 최종 안경 유무(모드 반영)
 let windowFlags = { GAZE:false, TOUCH:false, SEAT:false, MULTI:false };
-let bleOn = false;
 let currentWindowMs = 60000;
 let windowEndAt = performance.now() + currentWindowMs;
 let commitTimer = null;
 
 function clearWindow(){
   windowFlags = { GAZE:false, TOUCH:false, SEAT:false, MULTI:false };
-  for (const k of ["BLE","GAZE","TOUCH","SEAT","MULTI"]) document.getElementById("badge"+k).classList.remove("on");
+  for (const k of ["GAZE","TOUCH","SEAT","MULTI"]) document.getElementById("badge"+k).classList.remove("on");
   gazeAwayMs = touchMs = noFaceMs = multiMs = 0;
 }
 
 async function commitWindow(){
-  const seen = { ...windowFlags, BLE: bleOn || windowFlags.BLE };
+  const seen = { ...windowFlags };
   clearWindow();
   windowEndAt = performance.now() + currentWindowMs;
-  try { render(await api("/window?" + ["GAZE","TOUCH","SEAT","MULTI","BLE"].map(k => `${k}=${seen[k] ? 1 : 0}`).join("&"))); }
+  try { render(await api("/window?" + ["GAZE","TOUCH","SEAT","MULTI"].map(k => `${k}=${seen[k] ? 1 : 0}`).join("&"))); }
   catch { serverDown(); }
 }
 
@@ -225,12 +216,6 @@ setInterval(() => {
 
 document.getElementById("windowSel").addEventListener("change", e => restartWindowTimer(Number(e.target.value)));
 document.getElementById("glassesSel").addEventListener("change", e => { glassesMode = e.target.value; });
-document.getElementById("btnBle").addEventListener("click", () => {
-  bleOn = !bleOn;
-  const b = document.getElementById("btnBle");
-  b.textContent = "모의 BLE 글래스 광고: " + (bleOn ? "켜짐" : "꺼짐");
-  b.classList.toggle("on", bleOn);
-});
 async function resetScore(){
   clearWindow();
   try { render(await api("/reset")); } catch { serverDown(); }
@@ -248,35 +233,6 @@ async function pushLive(){
   catch { info.textContent = `${where} · 연동 불가 (Java 서버 필요)`; }
 }
 if (!location.search.includes("sensor")) setInterval(pushLive, 1000); // ?sensor = Swing 화면이 좌석을 정함
-
-// ---- 실제 BLE (ble_scan.py가 보낸 주변 광고 목록을 서버가 /ble 로 준다) ----
-const bleTarget = document.getElementById("bleTarget");
-const bleStatus = document.getElementById("bleStatus");
-async function pollBle(){
-  try {
-    const res = await fetch("/ble", { cache:"no-store" });
-    if (!res.ok) throw new Error();
-    const { error, devices } = await res.json();
-    // 휴대폰 등은 주소가 주기적으로 바뀌므로 이름이 있으면 이름으로 고정한다
-    const keyOf = d => d.name ? "n:" + d.name : "a:" + d.id;
-    // 목록을 펼쳐 둔 동안에는 갈아엎지 않는다
-    if (document.activeElement !== bleTarget){
-      const chosen = bleTarget.value, chosenText = bleTarget.selectedOptions[0].textContent;
-      const opts = new Map(devices.map(d => [keyOf(d), `${d.name || d.id} (${d.rssi} dBm${d.companies.length ? ", 제조사 " + d.companies.join(" ") : ""})`]));
-      if (chosen && !opts.has(chosen)) opts.set(chosen, chosenText);
-      // 기기 이름은 남이 정한 문자열이라 innerHTML 대신 Option으로 넣는다
-      bleTarget.replaceChildren(new Option("실제 BLE 대상: 선택 안 함", ""), ...[...opts].map(([v,t]) => new Option(t, v)));
-      bleTarget.value = chosen;
-    }
-    const hit = devices.find(d => keyOf(d) === bleTarget.value && d.age <= 2 && d.rssi >= Number(document.getElementById("bleMinRssi").value));
-    if (hit) setFlag("BLE");
-    bleStatus.textContent = error ? "실제 BLE: " + error : `주변 ${devices.length}개` + (hit ? ` · 대상 ${hit.rssi} dBm` : bleTarget.value ? " · 대상 안 잡힘" : "");
-  } catch {
-    bleStatus.textContent = "실제 BLE: 서버에 연결할 수 없습니다";
-  }
-  setTimeout(pollBle, 1000);
-}
-pollBle();
 
 // ---- MediaPipe 설정 ----
 const video = document.getElementById("video");

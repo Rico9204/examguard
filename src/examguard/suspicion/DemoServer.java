@@ -15,23 +15,20 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 
 /**
- * 웹캠 시연 서버: 시연 페이지와 감독관 화면 제공, 실시간 점수 계산, BLE 스캔 결과 중계,
+ * 웹캠 시연 서버: 시연 페이지와 감독관 화면 제공, 실시간 점수 계산,
  * examguard 응시 클라이언트 신호 수신(POST /exam-signal).
  * 실행: java -cp out examguard.suspicion.DemoServer  (또는 run.bat supervisor)
- * 실제 BLE는 별도로 python webcam-demo/ble_scan.py 를 켜야 한다.
+ * (BLE 글래스 광고 탐지는 2026-12-15에 제거)
  */
 public final class DemoServer {
     static final int PORT = 8787;
     static final long LIVE_KEEP_MS = 90_000; // 백그라운드 탭은 신호가 1분까지 늦어질 수 있다
-    static final long BLE_KEEP_MS = 5_000;
     static final Path DEMO = ProjectFiles.resolve("webcam-demo");
     static final Path DASHBOARD = ProjectFiles.resolve("results", "supervisor_dashboard.html");
 
     /** 좌석별 실시간 점수 (웹캠 시연 + examguard 응시 클라이언트) */
     static final LiveSeats seats = new LiveSeats(LIVE_KEEP_MS);
     private static final int MAX_FRAME = 1_000_000;
-    private static volatile long bleAt;
-    private static volatile byte[] ble;
 
     public static LiveSeats seats() { return seats; }
 
@@ -85,8 +82,6 @@ public final class DemoServer {
             return;
         }
         switch (path) {
-            case "/ble" -> json(ex, ble != null && System.currentTimeMillis() - bleAt < BLE_KEEP_MS ? new String(ble, StandardCharsets.UTF_8)
-                    : "{\"error\":\"BLE 스캐너가 꺼져 있습니다 (python webcam-demo/ble_scan.py)\",\"devices\":[]}");
             case "/live" -> json(ex, seats.json(System.currentTimeMillis())); // 실시간 좌석 목록
             case "/dashboard" -> file(ex, DASHBOARD, "text/html; charset=utf-8");
             default -> {
@@ -130,11 +125,6 @@ public final class DemoServer {
                 }
                 if (m.seat() < 1 || m.seat() > LiveSeats.ROOM_SEATS) { send(ex, 400, "text/plain", new byte[0]); return; }
                 seats.applyExam(m, System.currentTimeMillis());
-                json(ex, "{}");
-            }
-            case "/ble" -> { // ble_scan.py가 보낸 목록을 그대로 보관한다
-                ble = ex.getRequestBody().readNBytes(200_000);
-                bleAt = System.currentTimeMillis();
                 json(ex, "{}");
             }
             default -> send(ex, 404, "text/plain", new byte[0]);
