@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** 특정 학생에게 나가는 문항 하나 (객관식은 보기 순서와 정답 번호가 학생마다 다르다). */
+/** 특정 학생에게 나가는 문항 하나 (보기 순서와 정답 번호는 모든 학생이 같다). */
 public class QuestionVariant {
     private final Question source;
     private final String text;

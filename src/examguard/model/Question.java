@@ -38,7 +38,7 @@ public abstract class Question {
         return this;
     }
 
-    /** 학생별 변형본을 만든다 (객관식은 보기 순서를 random으로 섞는다). */
+    /** 학생별 변형본을 만든다 (보기 순서는 응시자와 무관하게 문항마다 고정). */
     public abstract QuestionVariant createVariant(Random random);
 
     public abstract String getTypeName();
