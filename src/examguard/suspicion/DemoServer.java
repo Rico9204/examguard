@@ -24,7 +24,6 @@ public final class DemoServer {
     static final int PORT = 8787;
     static final long LIVE_KEEP_MS = 90_000; // 백그라운드 탭은 신호가 1분까지 늦어질 수 있다
     static final Path DEMO = ProjectFiles.resolve("webcam-demo");
-    static final Path DASHBOARD = ProjectFiles.resolve("results", "supervisor_dashboard.html");
 
     /** 좌석별 실시간 점수 (웹캠 시연 + examguard 응시 클라이언트) */
     static final LiveSeats seats = new LiveSeats(LIVE_KEEP_MS);
@@ -57,7 +56,7 @@ public final class DemoServer {
         });
         server.setExecutor(Executors.newCachedThreadPool()); // 영상 전송 중에도 점수 요청을 받는다
         server.start();
-        System.out.println("http://localhost:" + PORT + "/  (감독관 화면: /dashboard, Ctrl+C로 종료)");
+        System.out.println("http://localhost:" + PORT + "/  (웹캠 시연, Ctrl+C로 종료)");
     }
 
     private static void handle(HttpExchange ex) throws IOException {
@@ -83,7 +82,6 @@ public final class DemoServer {
         }
         switch (path) {
             case "/live" -> json(ex, seats.json(System.currentTimeMillis())); // 실시간 좌석 목록
-            case "/dashboard" -> file(ex, DASHBOARD, "text/html; charset=utf-8");
             default -> {
                 Path f = DEMO.resolve(path.equals("/") ? "index.html" : path.substring(1)).normalize();
                 String name = f.toString();
